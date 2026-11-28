@@ -9,7 +9,9 @@ final class Response
     /** @var array<string, string> */
     private array $headers;
 
-    /** @param array<string, string> $headers */
+    /**
+     * @param array<string, string> $headers
+     */
     public function __construct(
         private int $statusCode,
         array $headers,
@@ -18,19 +20,26 @@ final class Response
         $this->headers = $headers;
     }
 
-    /** @param array<string, mixed> $data */
-    public static function json(array $data, int $statusCode = 200): self
-    {
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, string> $additionalHeaders
+     */
+    public static function json(
+        array $data,
+        int $statusCode = 200,
+        array $additionalHeaders = []
+    ): self {
         $body = json_encode(
             $data,
             JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
         );
 
-        return new self(
-            $statusCode,
-            ['Content-Type' => 'application/json; charset=utf-8'],
-            $body
-        );
+        $headers = ['Content-Type' => 'application/json; charset=utf-8'];
+        foreach ($additionalHeaders as $name => $value) {
+            $headers[$name] = $value;
+        }
+
+        return new self($statusCode, $headers, $body);
     }
 
     public function statusCode(): int

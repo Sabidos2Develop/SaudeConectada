@@ -40,6 +40,13 @@ expect(
 );
 
 $methodResponse = $application->handle(new Request('POST', '/health'));
-expect($methodResponse->statusCode() === 404, 'Método não registrado não deve executar a rota.');
+$methodBody = json_decode($methodResponse->body(), true, 512, JSON_THROW_ON_ERROR);
 
-echo "OK: health check, resposta JSON e roteamento 404.\n";
+expect($methodResponse->statusCode() === 405, 'Método não registrado para uma rota existente deve retornar HTTP 405.');
+expect(
+    ($methodBody['error']['code'] ?? null) === 'method_not_allowed',
+    'Método não permitido deve retornar código de erro padronizado.'
+);
+expect($methodResponse->header('Allow') === 'GET', 'Resposta 405 deve informar o método permitido.');
+
+echo "OK: health check, resposta JSON, roteamento 404 e método HTTP 405.\n";

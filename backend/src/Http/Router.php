@@ -24,6 +24,19 @@ final class Router
         $handler = $this->routes[$key] ?? null;
 
         if ($handler === null) {
+            $allowedMethods = $this->allowedMethodsForPath($request->path());
+
+            if ($allowedMethods !== []) {
+                return Response::json([
+                    'error' => [
+                        'code' => 'method_not_allowed',
+                        'message' => 'O método HTTP não é permitido para esta rota.',
+                    ],
+                ], 405, [
+                    'Allow' => implode(', ', $allowedMethods),
+                ]);
+            }
+
             return Response::json([
                 'error' => [
                     'code' => 'route_not_found',
@@ -39,6 +52,22 @@ final class Router
         }
 
         return $response;
+    }
+
+    /** @return list<string> */
+    private function allowedMethodsForPath(string $path): array
+    {
+        $methods = [];
+
+        foreach (array_keys($this->routes) as $routeKey) {
+            [$method, $routePath] = explode(' ', $routeKey, 2);
+
+            if ($routePath === $path) {
+                $methods[] = $method;
+            }
+        }
+
+        return $methods;
     }
 
     private static function normalisePath(string $path): string

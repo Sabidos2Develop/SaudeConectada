@@ -10,7 +10,7 @@ Base executável da API REST do Saúde Conectada, implementada em PHP puro e sem
 
 ## Instalação
 
-A partir deste diretório (`backend/`), gere o autoload do Composer:
+A partir deste diretório (`backend/`), instale o projeto e gere o autoload do Composer:
 
 ```bash
 composer install
@@ -34,7 +34,35 @@ Verifique a inicialização em outro terminal:
 curl -i http://127.0.0.1:8080/health
 ```
 
-A rota `GET /health` é apenas uma verificação técnica de disponibilidade. Ela não recebe telemetria nem representa um contrato funcional de negócio.
+A rota `GET /health` é apenas uma verificação técnica de disponibilidade.
+
+## Recebimento de telemetria
+
+O endpoint implementado para o Incremento 1 é:
+
+```http
+POST /api/v1/telemetry
+Content-Type: application/json
+Accept: application/json
+```
+
+Cada requisição deve conter uma medição ou evento no formato SC-TELEMETRY v1.0. O backend decodifica o JSON, encaminha o objeto ao `TelemetryMessageValidator` e traduz o resultado em uma resposta HTTP.
+
+| Resultado | HTTP | Comportamento |
+|---|---:|---|
+| Mensagem válida | 202 | Recebida e validada; `persisted: false` |
+| JSON malformado ou raiz que não seja objeto | 400 | Requisição/envelope inválido |
+| Rota inexistente | 404 | Caminho não registrado |
+| Método não permitido | 405 | Inclui o cabeçalho `Allow` |
+| Content-Type ausente ou incompatível | 415 | Somente `application/json` |
+| Objeto incompatível com SC-TELEMETRY v1.0 | 422 | Retorna erros estruturados |
+| Falha inesperada | 500 | Mensagem genérica, sem stack trace |
+
+Uma resposta 202 não significa persistência. O campo `received_at` é gerado pelo servidor em UTC e separado do `timestamp` enviado pelo dispositivo; nenhum dos dois é armazenado nesta etapa.
+
+O contrato das respostas, exemplos e limites da implementação estão em [API HTTP — recebimento de telemetria v1](../docs/api/telemetry-http-api-v1.md).
+
+**Limite de segurança:** autenticação do dispositivo e autorização por cadastro ainda não foram implementadas. O endpoint deve permanecer em ambiente local/controlado até que a estratégia de autenticação, HTTPS e os demais controles operacionais sejam definidos e implementados. O campo `device_id` identifica a SmartBand no payload, mas não comprova a origem da requisição.
 
 ## Testes
 
@@ -44,7 +72,13 @@ Com o autoload gerado, execute na pasta `backend/`:
 composer test
 ```
 
-O comando executa os testes básicos do esqueleto HTTP e os testes automatizados da validação de telemetria. A suíte de validação cobre as seis métricas, tipos JSON, campos obrigatórios, versão, unidade, timestamp com timezone e rejeição de campos não previstos no contrato v1.0.
+O comando executa, em sequência:
+
+1. Smoke tests de health check, JSON, 404 e 405.
+2. 23 cenários de validação estrutural do contrato de telemetria.
+3. Testes do endpoint para resposta 202, Content-Type, JSON inválido, payload inválido, 422, 404 e 405.
+
+Para validar também o transporte HTTP real do servidor embutido, execute o exemplo `curl` documentado no contrato HTTP.
 
 ## Organização
 
@@ -52,15 +86,16 @@ O comando executa os testes básicos do esqueleto HTTP e os testes automatizados
 backend/
 ├── composer.json
 ├── public/
-│   └── index.php              # Entrada HTTP
+│   └── index.php
 ├── src/
-│   ├── Application.php        # Composição da aplicação
+│   ├── Application.php
 │   ├── Controllers/
-│   │   └── HealthController.php
+│   │   ├── HealthController.php
+│   │   └── TelemetryController.php
 │   ├── Http/
-│   │   ├── Request.php        # Leitura/representação da requisição
-│   │   ├── Response.php       # Construção e envio de respostas
-│   │   └── Router.php         # Resolução de método e caminho
+│   │   ├── Request.php
+│   │   ├── Response.php
+│   │   └── Router.php
 │   └── Validation/
 │       └── Telemetry/
 │           ├── TelemetryMessageValidator.php
@@ -72,24 +107,16 @@ backend/
 
 `TelemetryMessageValidator` recebe um objeto produzido por `json_decode($json)` (sem o modo associativo) e devolve um `TelemetryValidationResult`. O resultado informa se a mensagem é válida e, em caso negativo, fornece uma lista de erros com `field`, `code` e `message`, sem copiar valores enviados pelo dispositivo.
 
-A validação aplica exclusivamente as regras estruturais do contrato SC-TELEMETRY v1.0: campos, versão, identificadores não vazios, métrica, tipos JSON, composição da pressão arterial, unidades e timestamp ISO 8601 com timezone explícito. Campos desconhecidos são rejeitados, seguindo a recomendação do contrato.
+A validação aplica exclusivamente as regras estruturais do contrato SC-TELEMETRY v1.0: campos, versão, identificadores não vazios, métrica, tipos JSON, composição da pressão arterial, unidades e timestamp ISO 8601 com timezone explícito. Campos desconhecidos são rejeitados.
 
-Não são aplicados limites clínicos, diagnósticos, autenticação do dispositivo, autorização por cadastro, persistência ou regras de alerta. A confirmação de que um `device_id` pertence a um dispositivo autorizado depende da estratégia de autenticação/configuração ainda pendente; validar que o identificador foi informado não autentica sua origem.
+Não são aplicados limites clínicos, diagnósticos, autenticação do dispositivo, autorização por cadastro, persistência ou regras de alerta. Validar que um `device_id` foi informado não autentica sua origem.
 
-O serviço não define status HTTP. A camada de endpoint deverá traduzir erros de JSON/transporte e erros de contrato conforme o contrato de API aprovado.
+O controller não armazena dados nem registra o corpo recebido em logs. Erros inesperados são tratados pelo ponto de entrada HTTP; detalhes internos não são enviados ao cliente.
 
-## Configuração e segurança
+## Limites desta entrega — Incremento 1
 
-- Segredos e configurações locais não devem ser versionados. O `.gitignore` da raiz já exclui arquivos `.env`.
-- Não há credenciais, conexão com banco ou serviços externos configurados nesta etapa.
-- Erros inesperados retornam uma resposta genérica HTTP 500; detalhes internos não são enviados ao cliente.
-- Utilize somente dados fictícios ou anonimizados nos próximos incrementos.
-
-## Limites desta entrega — Issues #4 e #6
-
-Esta etapa mantém a estrutura executável da Issue #4 e adiciona a validação independente do contrato SC-TELEMETRY v1.0, da Issue #6. Permanecem fora do escopo:
-
-- endpoint `POST /api/v1/telemetry` (Issue #5);
-- persistência MariaDB (Incremento 2);
-- autenticação/autorização efetiva do dispositivo;
-- integração com serviço de IA.
+- Endpoint HTTP `POST /api/v1/telemetry` e validação server-side SC-TELEMETRY v1.0.
+- Sem persistência MariaDB (Incremento 2).
+- Sem autenticação/autorização efetiva do dispositivo.
+- Sem integração com serviço de IA.
+- Timeout, retentativas, idempotência, limites operacionais e CORS permanecem pendentes.
