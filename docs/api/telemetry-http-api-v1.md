@@ -94,8 +94,10 @@ Em erros de validação, o objeto `error` também inclui `details`, uma lista de
 |---:|---|---|
 | 400 | `invalid_json` | Corpo não contém JSON válido |
 | 400 | `invalid_payload` | Raiz JSON não é um objeto |
+| 400 | `cors_origin_required` / `invalid_cors_preflight` | Preflight sem origem ou método solicitado |
+| 403 | `cors_origin_not_allowed` / `cors_header_not_allowed` | Origem ou cabeçalho solicitado fora da allowlist |
 | 404 | `route_not_found` | Caminho não registrado |
-| 405 | `method_not_allowed` | Caminho existe, mas o método não é permitido; inclui o cabeçalho `Allow` |
+| 405 | `method_not_allowed` / `cors_method_not_allowed` | Método não permitido na rota ou no preflight; inclui `Allow` quando aplicável |
 | 415 | `unsupported_media_type` | Content-Type ausente ou diferente de `application/json` |
 | 422 | `telemetry_validation_failed` | Objeto JSON válido, mas incompatível com o contrato |
 | 500 | `internal_server_error` | Falha inesperada; detalhes internos não são enviados ao cliente |
