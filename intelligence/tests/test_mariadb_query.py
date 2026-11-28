@@ -1,6 +1,6 @@
 import pytest
 
-from saude_conectada_intelligence.mariadb import MariaDBTelemetryRepository
+from saude_conectada_intelligence.mariadb import CANONICAL_COLUMNS, MariaDBTelemetryRepository
 
 
 def test_query_requires_bound_patient_and_time_parameters(tmp_path):
@@ -35,3 +35,8 @@ def test_query_rejects_missing_patient_filter(tmp_path):
     )
     with pytest.raises(ValueError, match="patient_id"):
         MariaDBTelemetryRepository.load_query(path)
+
+
+def test_canonical_projection_includes_unit_column():
+    # Eventos sem unidade devem projetar NULL AS unit; medições físicas preservam sua unidade.
+    assert "unit" in CANONICAL_COLUMNS
