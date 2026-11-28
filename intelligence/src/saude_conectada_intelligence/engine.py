@@ -55,7 +55,7 @@ class IntelligenceEngine:
                 patient_ref=patient_id, status="no_alerts", period=period,
                 historical_summary=[], alerts=[]
             )
-        required = {"measurement_id", "patient_id", "device_id", "metric", "value", "timestamp"}
+        required = {"measurement_id", "patient_id", "device_id", "metric", "value", "unit", "timestamp"}
         missing = required.difference(df.columns)
         if missing:
             raise ValueError(f"A consulta MariaDB não retornou as colunas canônicas: {sorted(missing)}")
@@ -248,7 +248,7 @@ class IntelligenceEngine:
                     questions.append(question)
 
         if len(metric_codes) > 1:
-            category = "concurrent_measurement_changes"
+            category = "concurrent_conditions"
         elif next(iter(metric_codes)) in {"fall_sensor", "panic_button"}:
             category = "event_detected"
         elif any(rule.operator.startswith("change_pct_") for rule, _ in matches):
