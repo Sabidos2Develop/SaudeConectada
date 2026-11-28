@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 
 
 CANONICAL_COLUMNS = {
-    "measurement_id", "patient_id", "device_id", "metric", "value", "timestamp"
+    "measurement_id", "patient_id", "device_id", "metric", "value", "unit", "timestamp"
 }
 
 
