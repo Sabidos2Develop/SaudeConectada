@@ -14,10 +14,12 @@ use SaudeConectada\Backend\Validation\Telemetry\TelemetryMessageValidator;
 final class Application
 {
     private Router $router;
+    private CorsPolicy $corsPolicy;
 
-    public function __construct()
+    public function __construct(?CorsPolicy $corsPolicy = null)
     {
         $this->router = new Router();
+        $this->corsPolicy = $corsPolicy ?? CorsPolicy::fromEnvironment();
         $this->router->add('GET', '/health', new HealthController());
         $this->router->add(
             'POST',
@@ -28,6 +30,9 @@ final class Application
 
     public function handle(Request $request): Response
     {
-        return $this->router->dispatch($request);
+        return $this->corsPolicy->handle(
+            $request,
+            fn (Request $incomingRequest): Response => $this->router->dispatch($incomingRequest)
+        );
     }
 }
