@@ -150,7 +150,7 @@ final class CorsPolicy
             }
         }
 
-        return Response::empty(204, [
+        return Response::noContent(204, [
             'Access-Control-Allow-Origin' => $origin,
             'Access-Control-Allow-Methods' => implode(', ', self::ALLOWED_METHODS),
             'Access-Control-Allow-Headers' => 'Content-Type, Accept',
