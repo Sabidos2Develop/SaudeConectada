@@ -23,7 +23,7 @@ No fluxo integrado, as regras são criadas/gerenciadas na interface, mas o naveg
 4. O serviço Python valida a estrutura recebida, consulta diretamente o MariaDB com SELECT parametrizado, aplica as regras e retorna o resultado JSON ao PHP.
 5. O PHP controla o acesso e entrega o resultado ao Front-end.
 
-O campo `approval_state` não é aceito no JSON de entrada. A aprovação deve ser determinada e auditada pelo PHP; a interface não pode aprovar a própria regra. O endpoint Python exige `X-Internal-Token` e deve permanecer em rede interna.
+O campo `approval_state` não é aceito no JSON de entrada. A aprovação deve ser determinada e auditada pelo PHP; a interface não pode aprovar a própria regra. O endpoint Python exige `X-Internal-Token` e deve permanecer em rede interna. Nesta versão, a janela histórica da API é limitada a 7–21 dias (7 dias atuais + até 14 dias de baseline), e o maior `lookback_hours` permitido é 504.
 
 Para execução manual/local, a API mantém compatibilidade com `SC_RULES_PATH` e o arquivo YAML. Esse arquivo é uma alternativa de configuração de desenvolvimento, não o mecanismo de atualização das regras da interface.
 
