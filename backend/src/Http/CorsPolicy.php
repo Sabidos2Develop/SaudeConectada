@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SaudeConectada\Backend\Http;
+namespace SaudeConectada\\Backend\\Http;
 
 use InvalidArgumentException;
 
@@ -86,7 +86,7 @@ final class CorsPolicy
             return $next($request);
         }
 
-        if (!$this->isAllowedOrigin($origin) || !in_array($origin, $this->allowedOrigins, true)) {
+        if (!$this->isAllowedOrigin($origin)) {
             return $this->originNotAllowed();
         }
 
@@ -111,7 +111,7 @@ final class CorsPolicy
             ], 400);
         }
 
-        if (!$this->isAllowedOrigin($origin) || !in_array($origin, $this->allowedOrigins, true)) {
+        if (!$this->isAllowedOrigin($origin)) {
             return $this->originNotAllowed();
         }
 
@@ -168,6 +168,15 @@ final class CorsPolicy
                 'message' => 'A origem da requisição não está autorizada.',
             ],
         ], 403);
+    }
+
+    /**
+     * Check both syntactic validity and exact membership in the allowlist.
+     */
+    private function isAllowedOrigin(string $origin): bool
+    {
+        return $this->isValidOrigin($origin)
+            && in_array($origin, $this->allowedOrigins, true);
     }
 
     private function isValidOrigin(string $origin): bool
