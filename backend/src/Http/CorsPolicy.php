@@ -34,7 +34,7 @@ final class CorsPolicy
 
         foreach ($allowedOrigins as $origin) {
             if (!$this->isValidOrigin($origin)) {
-                throw new InvalidArgumentException('A allowlist CORS contém uma origem inválida.');
+                throw new InvalidArgumentException('A lista de permissões CORS contém uma origem inválida.');
             }
 
             $validatedOrigins[] = $origin;
@@ -175,7 +175,8 @@ final class CorsPolicy
             return false;
         }
 
-        return isset($parts['scheme'], $parts['host'])
+        return !str_contains($origin, '*')
+            && isset($parts['scheme'], $parts['host'])
             && in_array(strtolower($parts['scheme']), ['http', 'https'], true)
             && $parts['host'] !== ''
             && !isset($parts['user'])
