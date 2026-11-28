@@ -174,7 +174,7 @@ Proposta inicial para o endpoint de recebimento (sem afirmar persistência no In
 - `422 Unprocessable Content`: JSON válido, mas campos/tipos/valores incompatíveis com o contrato.
 - `500 Internal Server Error`: falha inesperada, sem expor stack trace ou segredos.
 
-O formato padronizado do corpo de erro e os detalhes de autenticação ainda precisam ser registrados na decisão própria da API. O Incremento 1 não deve responder que os dados foram persistidos no MariaDB, pois a persistência definitiva pertence ao Incremento 2.
+O formato padronizado do corpo de erro e o mapeamento aplicado de status HTTP estão documentados em [API HTTP — recebimento de telemetria v1](../api/telemetry-http-api-v1.md). Na implementação da Issue #5, `202 Accepted` confirma recebimento e validação estrutural, mas não persistência nem enfileiramento; a resposta informa `persisted: false` e inclui `received_at`, gerado pelo servidor em UTC. O formato e os limites de segurança continuam sujeitos à revisão da equipe nesta entrega.
 
 ## 8. Segurança, operação e pendências
 
