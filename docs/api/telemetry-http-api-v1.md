@@ -26,6 +26,36 @@ Accept: application/json
 
 O corpo deve seguir os campos, tipos, unidades e métricas definidos em [telemetry-v1.md](../contracts/telemetry-v1.md).
 
+## CORS para o simulador no navegador
+
+A rota de telemetria aplica uma allowlist de origens exatas. No desenvolvimento local, quando nenhuma variável de ambiente é fornecida, são permitidas:
+
+- `http://127.0.0.1:5500`
+- `http://localhost:5500`
+
+O navegador pode enviar um preflight antes do POST JSON:
+
+```http
+OPTIONS /api/v1/telemetry HTTP/1.1
+Origin: http://127.0.0.1:5500
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: content-type
+```
+
+A resposta para um preflight permitido é `204 No Content`, com `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: POST`, `Access-Control-Allow-Headers: Content-Type, Accept`, `Access-Control-Max-Age: 600` e `Vary` adequado.
+
+A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula. Exemplo:
+
+```powershell
+$env:SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS = "https://app.exemplo.org"
+```
+
+Origem não permitida retorna HTTP 403 sem refletir o valor de `Origin`. Métodos e cabeçalhos não autorizados no preflight também são rejeitados. Não usar curingas como `*` para contornar a configuração.
+
+A política só se aplica a `/api/v1/telemetry`; requisições sem `Origin` (por exemplo, cURL) mantêm o comportamento HTTP existente. CORS é uma política de acesso do navegador e não autentica o dispositivo nem substitui HTTPS, credenciais ou autorização.
+
+Sirva o HTML do simulador por HTTP, em vez de abri-lo como `file://`. Para o fluxo local, use a origem `http://127.0.0.1:5500` e o endpoint `http://127.0.0.1:8080/api/v1/telemetry`.
+
 ## Respostas
 
 ### 202 Accepted — mensagem recebida e validada
@@ -64,8 +94,10 @@ Em erros de validação, o objeto `error` também inclui `details`, uma lista de
 |---:|---|---|
 | 400 | `invalid_json` | Corpo não contém JSON válido |
 | 400 | `invalid_payload` | Raiz JSON não é um objeto |
+| 400 | `cors_origin_required` / `invalid_cors_preflight` | Preflight sem origem ou método solicitado |
+| 403 | `cors_origin_not_allowed` / `cors_header_not_allowed` | Origem ou cabeçalho solicitado fora da allowlist |
 | 404 | `route_not_found` | Caminho não registrado |
-| 405 | `method_not_allowed` | Caminho existe, mas o método não é permitido; inclui o cabeçalho `Allow` |
+| 405 | `method_not_allowed` / `cors_method_not_allowed` | Método não permitido na rota ou no preflight; inclui `Allow` quando aplicável |
 | 415 | `unsupported_media_type` | Content-Type ausente ou diferente de `application/json` |
 | 422 | `telemetry_validation_failed` | Objeto JSON válido, mas incompatível com o contrato |
 | 500 | `internal_server_error` | Falha inesperada; detalhes internos não são enviados ao cliente |
@@ -116,5 +148,5 @@ Uma mensagem conforme o contrato deve retornar HTTP 202, com `persisted: false`.
 - A API não conecta ao MariaDB nem persiste a telemetria ou `received_at` no Incremento 1.
 - Não há fila ou broker intermediário.
 - Não há limites clínicos, diagnósticos ou regras de alerta.
-- Timeout, retentativas, idempotência, limite de corpo/frequência e CORS permanecem pendentes de decisão/implementação.
+- Timeout, retentativas, idempotência e limites de corpo/frequência permanecem pendentes de decisão/implementação. A configuração CORS local e o preflight estão descritos acima; o teste ponta a ponta no navegador continua pendente da integração com o simulador.
 - O corpo da requisição não é escrito nos logs. Erros inesperados são tratados pelo ponto de entrada HTTP sem expor stack trace ou segredos.

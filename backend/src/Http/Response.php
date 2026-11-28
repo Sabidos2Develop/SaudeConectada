@@ -42,6 +42,47 @@ final class Response
         return new self($statusCode, $headers, $body);
     }
 
+    /**
+     * @param array<string, string> $additionalHeaders
+     */
+    public function withHeaders(array $additionalHeaders): self
+    {
+        $headers = $this->headers;
+
+        foreach ($additionalHeaders as $name => $value) {
+            $existingName = null;
+
+            foreach (array_keys($headers) as $headerName) {
+                if (strcasecmp($headerName, $name) === 0) {
+                    $existingName = $headerName;
+                    break;
+                }
+            }
+
+            if ($existingName !== null && strcasecmp($name, 'Vary') === 0) {
+                $values = array_map('trim', explode(',', $headers[$existingName] . ', ' . $value));
+                $headers[$existingName] = implode(', ', array_values(array_unique($values)));
+                continue;
+            }
+
+            if ($existingName !== null) {
+                unset($headers[$existingName]);
+            }
+
+            $headers[$name] = $value;
+        }
+
+        return new self($this->statusCode, $headers, $this->body);
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    public static function noContent(int $statusCode, array $headers = []): self
+    {
+        return new self($statusCode, $headers, '');
+    }
+
     public function statusCode(): int
     {
         return $this->statusCode;
