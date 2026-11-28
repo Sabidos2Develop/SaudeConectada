@@ -36,6 +36,51 @@ curl -i http://127.0.0.1:8080/health
 
 A rota `GET /health` é apenas uma verificação técnica de disponibilidade.
 
+## CORS e execução do simulador no navegador
+
+O endpoint de telemetria aplica CORS somente à rota `POST /api/v1/telemetry`. Por padrão, a allowlist local contém estas origens exatas:
+
+- `http://127.0.0.1:5500`
+- `http://localhost:5500`
+
+A política responde ao preflight `OPTIONS`, permite somente os métodos `POST` e `OPTIONS` e os cabeçalhos `Content-Type` e `Accept`. Origens ou cabeçalhos não permitidos são rejeitados. CORS não substitui autenticação do dispositivo.
+
+Para executar o fluxo local em dois terminais, ambos a partir de `backend/`:
+
+Terminal 1 — API:
+
+```bash
+composer run serve
+```
+
+Terminal 2 — servidor HTTP estático do simulador:
+
+```bash
+composer run serve:simulator
+```
+
+Abra `http://127.0.0.1:5500/simulador-smartband.html`. No campo de endpoint do simulador, utilize `http://127.0.0.1:8080/api/v1/telemetry`. O endereço padrão do HTML será alinhado pelo trabalho IoT relacionado à Issue #18.
+
+A lista de origens pode ser substituída pela variável de ambiente `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, com origens completas separadas por vírgula. Exemplo em PowerShell:
+
+```powershell
+$env:SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS = "http://127.0.0.1:5500"
+composer run serve
+```
+
+Não configure `*` como origem. Para outros ambientes, cadastre explicitamente a origem HTTPS do frontend.
+
+Teste manual do preflight:
+
+```bash
+curl -i -X OPTIONS http://127.0.0.1:8080/api/v1/telemetry \
+  -H "Origin: http://127.0.0.1:5500" \
+  -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: content-type"
+```
+
+A resposta esperada é HTTP 204, com `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods` e `Access-Control-Allow-Headers`.
+
 ## Recebimento de telemetria
 
 O endpoint implementado para o Incremento 1 é:
@@ -77,6 +122,7 @@ O comando executa, em sequência:
 1. Smoke tests de health check, JSON, 404 e 405.
 2. 23 cenários de validação estrutural do contrato de telemetria.
 3. Testes do endpoint para resposta 202, Content-Type, JSON inválido, payload inválido, 422, 404 e 405.
+4. Testes CORS para preflight, origem permitida/negada, métodos e cabeçalhos solicitados e compatibilidade com clientes sem `Origin`.
 
 Para validar também o transporte HTTP real do servidor embutido, execute o exemplo `curl` documentado no contrato HTTP.
 
@@ -119,4 +165,5 @@ O controller não armazena dados nem registra o corpo recebido em logs. Erros in
 - Sem persistência MariaDB (Incremento 2).
 - Sem autenticação/autorização efetiva do dispositivo.
 - Sem integração com serviço de IA.
-- Timeout, retentativas, idempotência, limites operacionais e CORS permanecem pendentes.
+- CORS para o endpoint local com allowlist configurável e preflight `OPTIONS` está implementado nesta branch; o teste ponta a ponta no navegador continua vinculado à Issue #8.
+- Timeout, retentativas, idempotência, limites operacionais e autenticação/autorização do dispositivo permanecem pendentes.
