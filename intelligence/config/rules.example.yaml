@@ -1,0 +1,200 @@
+# Modelo de configuração. Nenhum limite clínico é ativado por padrão.
+# Só habilite uma regra depois de definir parâmetros, contexto, persistência,
+# prioridade operacional e aprovação por profissional habilitado.
+ruleset_version: "draft-0.1"
+rules:
+  - rule_id: "SPO2_LOW"
+    version: "1.0"
+    name: "Saturação abaixo do parâmetro aprovado"
+    description: "Sinaliza leituras abaixo do parâmetro configurado e aprovado."
+    metric: "spo2"
+    value_path: "value"
+    operator: "lt"
+    threshold: null
+    unit: "%"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+    questions:
+      - "A leitura foi realizada com o dispositivo posicionado corretamente?"
+      - "A pessoa relatou algum sintoma no momento da medição?"
+
+  - rule_id: "SPO2_HIGH"
+    version: "1.0"
+    name: "Saturação acima do parâmetro aprovado"
+    description: "Exemplo desabilitado para avaliação de leitura acima de parâmetro definido."
+    metric: "spo2"
+    value_path: "value"
+    operator: "gt"
+    threshold: null
+    unit: "%"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+
+  - rule_id: "HEART_RATE_HIGH"
+    version: "1.0"
+    name: "Frequência cardíaca acima do parâmetro aprovado"
+    description: "Sinaliza leituras que atendem ao critério configurado."
+    metric: "heart_rate"
+    value_path: "value"
+    operator: "gt"
+    threshold: null
+    unit: "bpm"
+    min_occurrences: 2
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+    questions:
+      - "A pessoa estava em repouso ou realizando atividade no momento da leitura?"
+
+  - rule_id: "HEART_RATE_LOW"
+    version: "1.0"
+    name: "Frequência cardíaca abaixo do parâmetro aprovado"
+    description: "Sinaliza leituras que atendem ao critério configurado."
+    metric: "heart_rate"
+    value_path: "value"
+    operator: "lt"
+    threshold: null
+    unit: "bpm"
+    min_occurrences: 2
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+
+  - rule_id: "TEMPERATURE_HIGH"
+    version: "1.0"
+    name: "Temperatura acima do parâmetro aprovado"
+    metric: "temperature"
+    value_path: "value"
+    operator: "gt"
+    threshold: null
+    unit: "°C"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+
+  - rule_id: "TEMPERATURE_LOW"
+    version: "1.0"
+    name: "Temperatura abaixo do parâmetro aprovado"
+    metric: "temperature"
+    value_path: "value"
+    operator: "lt"
+    threshold: null
+    unit: "°C"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+
+  - rule_id: "BLOOD_PRESSURE_SYSTOLIC_HIGH"
+    version: "1.0"
+    name: "Pressão sistólica acima do parâmetro aprovado"
+    metric: "blood_pressure"
+    value_path: "systolic"
+    operator: "gt"
+    threshold: null
+    unit: "mmHg"
+    min_occurrences: 2
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+    questions:
+      - "As medições foram realizadas após alguns minutos de repouso?"
+
+  - rule_id: "BLOOD_PRESSURE_SYSTOLIC_LOW"
+    version: "1.0"
+    name: "Pressão sistólica abaixo do parâmetro aprovado"
+    metric: "blood_pressure"
+    value_path: "systolic"
+    operator: "lt"
+    threshold: null
+    unit: "mmHg"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+
+  - rule_id: "BLOOD_PRESSURE_DIASTOLIC_HIGH"
+    version: "1.0"
+    name: "Pressão diastólica acima do parâmetro aprovado"
+    metric: "blood_pressure"
+    value_path: "diastolic"
+    operator: "gt"
+    threshold: null
+    unit: "mmHg"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+
+  - rule_id: "BLOOD_PRESSURE_DIASTOLIC_LOW"
+    version: "1.0"
+    name: "Pressão diastólica abaixo do parâmetro aprovado"
+    metric: "blood_pressure"
+    value_path: "diastolic"
+    operator: "lt"
+    threshold: null
+    unit: "mmHg"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+
+  - rule_id: "HEART_RATE_TREND_UP"
+    version: "1.0"
+    name: "Aumento relativo da frequência cardíaca frente à linha de base"
+    description: "Compara a mediana recente com a mediana da janela-base individual."
+    metric: "heart_rate"
+    value_path: "value"
+    operator: "change_pct_gt"
+    threshold: null
+    unit: "%"
+    min_occurrences: 3
+    lookback_hours: 168
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+    questions:
+      - "A rotina de atividade ou repouso mudou no período analisado?"
+
+  - rule_id: "FALL_EVENT"
+    version: "1.0"
+    name: "Evento do sensor de queda"
+    metric: "fall_sensor"
+    value_path: "value"
+    operator: "is_true"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "review"
+    approval_state: "pending"
+    enabled: false
+    questions:
+      - "O evento de queda foi confirmado pela pessoa ou por um responsável?"
+
+  - rule_id: "PANIC_BUTTON_EVENT"
+    version: "1.0"
+    name: "Acionamento do botão de auxílio"
+    metric: "panic_button"
+    value_path: "value"
+    operator: "is_true"
+    min_occurrences: 1
+    lookback_hours: 24
+    priority: "priority"
+    approval_state: "pending"
+    enabled: false
+    questions:
+      - "O acionamento foi intencional e a pessoa precisa de contato da equipe?"
