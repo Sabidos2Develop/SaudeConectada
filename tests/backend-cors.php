@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Http\CorsPolicy;
+use SaudeConectada\Backend\Http\Request;
+
+require dirname(__DIR__) . '/backend/vendor/autoload.php';
+
+function expectCors(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$allowedOrigin = 'http://127.0.0.1:5500';
+$application = new Application(new CorsPolicy([$allowedOrigin]));
+$payload = [
+    'schema_version' => '1.0',
+    'device_id' => 'smartband-01',
+    'patient_id' => 'pat-9921',
+    'metric' => 'spo2',
+    'value' => 98,
+    'unit' => '%',
+    'timestamp' => '2026-11-17T17:48:29.753Z',
+];
+$body = json_encode($payload, JSON_THROW_ON_ERROR);
+$tests = 0;
+
+// Browser preflight for the JSON POST.
+$preflight = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'POST',
+        'Access-Control-Request-Headers' => 'content-type, accept',
+    ]
+));
+expectCors($preflight->statusCode() === 204, 'Preflight permitido deve retornar HTTP 204.');
+expectCors($preflight->body() === '', 'Resposta preflight não deve ter corpo.');
+expectCors($preflight->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Preflight deve autorizar a origem exata.');
+expectCors($preflight->header('Access-Control-Allow-Methods') === 'POST', 'Preflight deve informar o método de requisição real permitido.');
+expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept', 'Preflight deve informar os cabeçalhos permitidos.');
+expectCors($preflight->header('Access-Control-Max-Age') === '600', 'Preflight deve definir cache de curta duração.');
+$tests++;
+
+// Allowed browser POST receives CORS headers on the actual API response.
+$allowedPost = $application->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    $body,
+    [
+        'Origin' => $allowedOrigin,
+        'Content-Type' => 'application/json',
+        'Accept' => 'application/json',
+    ]
+));
+expectCors($allowedPost->statusCode() === 202, 'POST válido de origem autorizada deve retornar HTTP 202.');
+expectCors($allowedPost->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Resposta real deve autorizar a origem exata.');
+expectCors($allowedPost->header('Vary') === 'Origin', 'Resposta real deve variar pelo cabeçalho Origin.');
+$tests++;
+
+// Allowed origins also receive CORS headers on validation errors.
+$invalidPayload = $payload;
+unset($invalidPayload['patient_id']);
+$validationError = $application->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    json_encode($invalidPayload, JSON_THROW_ON_ERROR),
+    [
+        'Origin' => $allowedOrigin,
+        'Content-Type' => 'application/json',
+    ]
+));
+expectCors($validationError->statusCode() === 422, 'Payload inválido deve continuar retornando HTTP 422.');
+expectCors(
+    $validationError->header('Access-Control-Allow-Origin') === $allowedOrigin,
+    'Resposta 422 deve conter o cabeçalho CORS para origem permitida.'
+);
+$tests++;
+
+// A preflight without Access-Control-Request-Method is rejected as malformed.
+$missingRequestedMethod = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    ['Origin' => $allowedOrigin]
+));
+$missingRequestedMethodBody = json_decode($missingRequestedMethod->body(), true, 512, JSON_THROW_ON_ERROR);
+expectCors($missingRequestedMethod->statusCode() === 400, 'Preflight sem método solicitado deve retornar HTTP 400.');
+expectCors(
+    ($missingRequestedMethodBody['error']['code'] ?? null) === 'invalid_cors_preflight',
+    'Preflight sem método solicitado deve apresentar código de erro padronizado.'
+);
+$tests++;
+
+// Disallowed origins are rejected and are never reflected in Access-Control-Allow-Origin.
+$blockedOrigin = 'https://attacker.example';
+$blockedPost = $application->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    $body,
+    [
+        'Origin' => $blockedOrigin,
+        'Content-Type' => 'application/json',
+    ]
+));
+$blockedBody = json_decode($blockedPost->body(), true, 512, JSON_THROW_ON_ERROR);
+expectCors($blockedPost->statusCode() === 403, 'Origem não autorizada deve retornar HTTP 403.');
+expectCors($blockedPost->header('Access-Control-Allow-Origin') === null, 'Origem não autorizada não deve ser refletida.');
+expectCors(($blockedBody['error']['code'] ?? null) === 'cors_origin_not_allowed', 'Erro de origem deve ser padronizado.');
+$tests++;
+
+// Unknown requested methods and headers are rejected during preflight.
+$wrongMethod = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'GET',
+    ]
+));
+expectCors($wrongMethod->statusCode() === 405, 'Método não permitido no preflight deve retornar HTTP 405.');
+expectCors($wrongMethod->header('Allow') === 'POST, OPTIONS', 'Preflight deve informar os métodos aceitos.');
+$tests++;
+
+$wrongHeader = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'POST',
+        'Access-Control-Request-Headers' => 'content-type, x-unapproved-token',
+    ]
+));
+$wrongHeaderBody = json_decode($wrongHeader->body(), true, 512, JSON_THROW_ON_ERROR);
+expectCors($wrongHeader->statusCode() === 403, 'Cabeçalho não permitido deve retornar HTTP 403.');
+expectCors(($wrongHeaderBody['error']['code'] ?? null) === 'cors_header_not_allowed', 'Erro de cabeçalho CORS deve ser padronizado.');
+$tests++;
+
+// A malformed preflight without Origin is rejected explicitly.
+$missingOrigin = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    ['Access-Control-Request-Method' => 'POST']
+));
+expectCors($missingOrigin->statusCode() === 400, 'Preflight sem Origin deve retornar HTTP 400.');
+$tests++;
+
+// Non-browser clients without Origin keep the endpoint behavior.
+$curlLikePost = $application->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    $body,
+    ['Content-Type' => 'application/json']
+));
+expectCors($curlLikePost->statusCode() === 202, 'POST sem Origin deve continuar funcionando.');
+expectCors($curlLikePost->header('Access-Control-Allow-Origin') === null, 'Resposta sem Origin não deve incluir autorização CORS.');
+$tests++;
+
+// Environment configuration replaces the local development allowlist.
+$previousOrigins = getenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
+putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS=https://frontend.example.org');
+$environmentApplication = new Application(CorsPolicy::fromEnvironment());
+$environmentResponse = $environmentApplication->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    $body,
+    [
+        'Origin' => 'https://frontend.example.org',
+        'Content-Type' => 'application/json',
+    ]
+));
+expectCors($environmentResponse->statusCode() === 202, 'Origem configurada por ambiente deve ser aceita.');
+expectCors(
+    $environmentResponse->header('Access-Control-Allow-Origin') === 'https://frontend.example.org',
+    'Allowlist configurada por ambiente deve ser aplicada.'
+);
+if ($previousOrigins === false) {
+    putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
+} else {
+    putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS=' . $previousOrigins);
+}
+$tests++;
+
+// Wildcards are not accepted as allowlist origins.
+$wildcardRejected = false;
+try {
+    new CorsPolicy(['https://*.example.org']);
+} catch (InvalidArgumentException) {
+    $wildcardRejected = true;
+}
+expectCors($wildcardRejected, 'Curingas não devem ser aceitos na allowlist.');
+$tests++;
+
+// The CORS policy does not alter unrelated routes.
+$health = $application->handle(new Request(
+    'GET',
+    '/health',
+    '',
+    ['Origin' => $blockedOrigin]
+));
+expectCors($health->statusCode() === 200, 'CORS do endpoint de telemetria não deve alterar /health.');
+$tests++;
+
+echo 'OK: ' . $tests . " cenários de CORS e preflight.\n";
