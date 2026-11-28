@@ -42,7 +42,7 @@ Access-Control-Request-Method: POST
 Access-Control-Request-Headers: content-type
 ```
 
-A resposta para um preflight permitido é `204 No Content`, com `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: POST, OPTIONS`, `Access-Control-Allow-Headers: Content-Type, Accept`, `Access-Control-Max-Age: 600` e `Vary` adequado.
+A resposta para um preflight permitido é `204 No Content`, com `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: POST`, `Access-Control-Allow-Headers: Content-Type, Accept`, `Access-Control-Max-Age: 600` e `Vary` adequado.
 
 A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula. Exemplo:
 
