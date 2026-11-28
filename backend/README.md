@@ -56,7 +56,7 @@ composer run serve
 Terminal 2 — servidor HTTP estático do simulador:
 
 ```bash
-composer run serve:simulator
+composer run serve-simulator
 ```
 
 Abra `http://127.0.0.1:5500/simulador-smartband.html`. No campo de endpoint do simulador, utilize `http://127.0.0.1:8080/api/v1/telemetry`. O endereço padrão do HTML será alinhado pelo trabalho IoT relacionado à Issue #18.
