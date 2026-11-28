@@ -19,7 +19,7 @@ Na branch main consultada para este protótipo, a API de telemetria informa `per
 
 - O protótipo inclui um adaptador MariaDB somente de leitura.
 - `config/telemetry_read.sql.example` é um modelo intencionalmente não executável; deve ser adaptado quando o schema real for aprovado.
-- A consulta precisa retornar `measurement_id`, `patient_id`, `device_id`, `metric`, `value`, `unit` e `timestamp` com esses aliases.
+- A consulta precisa retornar `measurement_id`, `patient_id`, `device_id`, `metric`, `value`, `unit` e `timestamp` com esses aliases, além de filtrar `:patient_id` e o intervalo `:from_ts` / `:to_ts`.
 - O usuário de banco deve ter apenas permissões SELECT sobre as colunas necessárias.
 - Não foram criadas tabelas nem migrations de alertas nesta entrega, para não inventar ou alterar o schema existente sem revisão do agente de Banco/Backend.
 
@@ -54,17 +54,11 @@ export SC_RULES_PATH='config/rules.yaml'
 uvicorn saude_conectada_intelligence.api:app --app-dir src --host 127.0.0.1 --port 8090
 ```
 
-A API oferece `GET /internal/v1/health` e `POST /internal/v1/analyze`. A rota de análise exige `X-Internal-Token` e consulta o MariaDB usando a projeção SQL configurada. Ela retorna o contrato JSON de análise, mas ainda não grava o alerta em tabela: a persistência depende de schema/migration aprovado para o módulo de inteligência. O FastAPI deve ficar em rede interna; o Front-end futuro deve conversar com o backend PHP, que controla autorização e exposição pública.
+A API oferece `GET /internal/v1/health` e `POST /internal/v1/analyze`. A rota de análise exige `X-Internal-Token` e consulta apenas o paciente solicitado, usando parâmetros SQL vinculados. Ela retorna o contrato JSON de análise, mas ainda não grava o alerta em tabela: a persistência depende de schema/migration aprovado para o módulo de inteligência. O FastAPI deve ficar em rede interna; o Front-end futuro deve conversar com o backend PHP, que controla autorização e exposição pública.
 
 ## Executar no Google Colab
 
-Abra `notebooks/motor_inteligencia_colab.ipynb` no Colab. O notebook:
-
-- instala as dependências;
-- cria dados totalmente sintéticos para demonstrar o processamento;
-- executa regras de demonstração explicitamente marcadas `demo_only`;
-- apresenta o JSON resultante;
-- deixa uma célula opcional para consulta ao MariaDB, após configurar o acesso seguro e adaptar a consulta SQL ao schema real.
+Abra `notebooks/motor_inteligencia_colab.ipynb` no Colab. O notebook instala dependências, cria dados sintéticos, executa regras de demonstração `demo_only`, apresenta o JSON e deixa uma célula opcional para consulta ao MariaDB.
 
 O Colab é apropriado para execução manual, experimentação e validação do protótipo. Seus runtimes são temporários e não devem ser tratados como worker permanente, API sempre disponível ou monitor contínuo de produção. O processamento contínuo deverá ser executado em ambiente de serviço/worker apropriado quando a integração estiver pronta.
 
@@ -72,8 +66,8 @@ O Colab é apropriado para execução manual, experimentação e validação do 
 
 1. Crie um segredo `SC_DB_URL` no recurso de Secrets do Colab, por exemplo uma URL SQLAlchemy `mysql+pymysql://usuario:senha@host:3306/banco`.
 2. Não abra o MariaDB irrestritamente na internet. A rede de acesso deve ser privada ou usar um mecanismo seguro, autorizado e controlado; Colab não oferece IP de saída fixo garantido.
-3. Adapte `config/telemetry_read.sql.example` ao schema real e salve como `config/telemetry_read.sql` no ambiente de execução. A consulta precisa usar parâmetros vinculados `:from_ts` e `:to_ts`.
-4. Conceda apenas SELECT. A consulta deve projetar os nomes canônicos documentados acima.
+3. Adapte `config/telemetry_read.sql.example` ao schema real e salve como `config/telemetry_read.sql`. A consulta deve filtrar `:patient_id` e usar parâmetros `:from_ts` / `:to_ts`.
+4. Conceda apenas SELECT. A consulta deve projetar os nomes canônicos.
 5. Execute a célula opcional no notebook. Se o schema não estiver pronto ou o acesso não for autorizado, mantenha a execução com dados sintéticos.
 
 **Não coloque credenciais no notebook, em arquivos versionados ou no output das células. Não utilize dados pessoais identificáveis no Colab sem governança, autorização e controles aprovados.**
