@@ -83,22 +83,18 @@ expectCors(
 );
 $tests++;
 
-// Allowed origins also receive CORS headers on validation errors.
-$invalidPayload = $payload;
-unset($invalidPayload['patient_id']);
-$validationError = $application->handle(new Request(
-    'POST',
+// A preflight without Access-Control-Request-Method is rejected as malformed.
+$missingRequestedMethod = $application->handle(new Request(
+    'OPTIONS',
     '/api/v1/telemetry',
-    json_encode($invalidPayload, JSON_THROW_ON_ERROR),
-    [
-        'Origin' => $allowedOrigin,
-        'Content-Type' => 'application/json',
-    ]
+    '',
+    ['Origin' => $allowedOrigin]
 ));
-expectCors($validationError->statusCode() === 422, 'Payload inválido deve continuar retornando HTTP 422.');
+$missingRequestedMethodBody = json_decode($missingRequestedMethod->body(), true, 512, JSON_THROW_ON_ERROR);
+expectCors($missingRequestedMethod->statusCode() === 400, 'Preflight sem método solicitado deve retornar HTTP 400.');
 expectCors(
-    $validationError->header('Access-Control-Allow-Origin') === $allowedOrigin,
-    'Resposta 422 deve conter o cabeçalho CORS para origem permitida.'
+    ($missingRequestedMethodBody['error']['code'] ?? null) === 'invalid_cors_preflight',
+    'Preflight sem método solicitado deve apresentar código de erro padronizado.'
 );
 $tests++;
 
@@ -148,7 +144,7 @@ expectCors($wrongHeader->statusCode() === 403, 'Cabeçalho não permitido deve r
 expectCors(($wrongHeaderBody['error']['code'] ?? null) === 'cors_header_not_allowed', 'Erro de cabeçalho CORS deve ser padronizado.');
 $tests++;
 
-// A malformed preflight is rejected explicitly.
+// A malformed preflight without Origin is rejected explicitly.
 $missingOrigin = $application->handle(new Request(
     'OPTIONS',
     '/api/v1/telemetry',
