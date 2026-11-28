@@ -178,6 +178,10 @@ final class CorsPolicy
         return isset($parts['scheme'], $parts['host'])
             && in_array(strtolower($parts['scheme']), ['http', 'https'], true)
             && $parts['host'] !== ''
-            && !isset($parts['user'], $parts['pass'], $parts['path'], $parts['query'], $parts['fragment']);
+            && !isset($parts['user'])
+            && !isset($parts['pass'])
+            && !isset($parts['path'])
+            && !isset($parts['query'])
+            && !isset($parts['fragment']);
     }
 }
