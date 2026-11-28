@@ -43,7 +43,7 @@ O endpoint de telemetria aplica CORS somente à rota `POST /api/v1/telemetry`. P
 - `http://127.0.0.1:5500`
 - `http://localhost:5500`
 
-A política responde ao preflight `OPTIONS`, permite somente os métodos `POST` e `OPTIONS` e os cabeçalhos `Content-Type` e `Accept`. Origens ou cabeçalhos não permitidos são rejeitados. CORS não substitui autenticação do dispositivo.
+A política responde ao preflight `OPTIONS`, permite `POST` como método real e aceita somente os cabeçalhos `Content-Type` e `Accept`. Origens ou cabeçalhos não permitidos são rejeitados. CORS não substitui autenticação do dispositivo.
 
 Para executar o fluxo local em dois terminais, ambos a partir de `backend/`:
 
