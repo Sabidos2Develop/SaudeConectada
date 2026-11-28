@@ -51,7 +51,7 @@ function setMetric(metric){$('metric').value=metric;$('value').value=defaults[me
 $('metric').addEventListener('change',()=>{$('value').value=defaults[$('metric').value];render()});
 ['patientId','value'].forEach(id=>$(id).addEventListener('input',render));
 $('send').addEventListener('click',send);
-$('toggle').addEventListener('click',()=>{if(!running){running=true;index=0;$('toggle').textContent='Parar simulação';$('status').textContent='Executando';log('Simulação iniciada: alternância entre seis métricas.','success');send();timer=setInterval(()=>{index=(index+1)%metrics.length;setMetric(metrics[index]);send()},Number($('interval').value))}else{running=false;clearInterval(timer);timer=null;$('toggle').textContent='Iniciar simulação';$('status').textContent='Parado';log('Simulação interrompida.')}}); 
+$('toggle').addEventListener('click',()=>{if(!running){running=true;index=0;$('toggle').textContent='Parar simulação';$('status').textContent='Executando';log('Simulação iniciada: alternância entre seis métricas.','success');send();timer=setInterval(()=>{index=(index+1)%metrics.length;setMetric(metrics[index]);send()},Number($('interval').value))}else{running=false;clearInterval(timer);timer=null;$('toggle').textContent='Iniciar simulação';$('status').textContent='Parado';log('Simulação interrompida.')}});
 $('clear').addEventListener('click',()=>$('log').textContent='[Log limpo]');
 render();
 </script></body></html>
