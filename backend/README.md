@@ -97,6 +97,7 @@ Cada requisição deve conter uma medição ou evento no formato SC-TELEMETRY v1
 |---|---:|---|
 | Mensagem válida | 202 | Recebida e validada; `persisted: false` |
 | JSON malformado ou raiz que não seja objeto | 400 | Requisição/envelope inválido |
+| Origem/cabeçalho CORS não permitido | 403 | Requisição de navegador fora da allowlist |
 | Rota inexistente | 404 | Caminho não registrado |
 | Método não permitido | 405 | Inclui o cabeçalho `Allow` |
 | Content-Type ausente ou incompatível | 415 | Somente `application/json` |
