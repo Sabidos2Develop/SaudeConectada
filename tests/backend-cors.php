@@ -83,6 +83,25 @@ expectCors(
 );
 $tests++;
 
+// Allowed origins also receive CORS headers on validation errors.
+$invalidPayload = $payload;
+unset($invalidPayload['patient_id']);
+$validationError = $application->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    json_encode($invalidPayload, JSON_THROW_ON_ERROR),
+    [
+        'Origin' => $allowedOrigin,
+        'Content-Type' => 'application/json',
+    ]
+));
+expectCors($validationError->statusCode() === 422, 'Payload inválido deve continuar retornando HTTP 422.');
+expectCors(
+    $validationError->header('Access-Control-Allow-Origin') === $allowedOrigin,
+    'Resposta 422 deve conter o cabeçalho CORS para origem permitida.'
+);
+$tests++;
+
 // Disallowed origins are rejected and are never reflected in Access-Control-Allow-Origin.
 $blockedOrigin = 'https://attacker.example';
 $blockedPost = $application->handle(new Request(
