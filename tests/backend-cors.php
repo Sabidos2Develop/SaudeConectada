@@ -64,6 +64,25 @@ expectCors($allowedPost->header('Access-Control-Allow-Origin') === $allowedOrigi
 expectCors($allowedPost->header('Vary') === 'Origin', 'Resposta real deve variar pelo cabeçalho Origin.');
 $tests++;
 
+// Allowed origins also receive CORS headers on validation errors.
+$invalidPayload = $payload;
+unset($invalidPayload['patient_id']);
+$validationError = $application->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    json_encode($invalidPayload, JSON_THROW_ON_ERROR),
+    [
+        'Origin' => $allowedOrigin,
+        'Content-Type' => 'application/json',
+    ]
+));
+expectCors($validationError->statusCode() === 422, 'Payload inválido deve continuar retornando HTTP 422.');
+expectCors(
+    $validationError->header('Access-Control-Allow-Origin') === $allowedOrigin,
+    'Resposta 422 deve conter o cabeçalho CORS para origem permitida.'
+);
+$tests++;
+
 // Disallowed origins are rejected and are never reflected in Access-Control-Allow-Origin.
 $blockedOrigin = 'https://attacker.example';
 $blockedPost = $application->handle(new Request(
@@ -129,6 +148,41 @@ $curlLikePost = $application->handle(new Request(
 ));
 expectCors($curlLikePost->statusCode() === 202, 'POST sem Origin deve continuar funcionando.');
 expectCors($curlLikePost->header('Access-Control-Allow-Origin') === null, 'Resposta sem Origin não deve incluir autorização CORS.');
+$tests++;
+
+// Environment configuration replaces the local development allowlist.
+$previousOrigins = getenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
+putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS=https://frontend.example.org');
+$environmentApplication = new Application(CorsPolicy::fromEnvironment());
+$environmentResponse = $environmentApplication->handle(new Request(
+    'POST',
+    '/api/v1/telemetry',
+    $body,
+    [
+        'Origin' => 'https://frontend.example.org',
+        'Content-Type' => 'application/json',
+    ]
+));
+expectCors($environmentResponse->statusCode() === 202, 'Origem configurada por ambiente deve ser aceita.');
+expectCors(
+    $environmentResponse->header('Access-Control-Allow-Origin') === 'https://frontend.example.org',
+    'Allowlist configurada por ambiente deve ser aplicada.'
+);
+if ($previousOrigins === false) {
+    putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
+} else {
+    putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS=' . $previousOrigins);
+}
+$tests++;
+
+// Wildcards are not accepted as allowlist origins.
+$wildcardRejected = false;
+try {
+    new CorsPolicy(['https://*.example.org']);
+} catch (InvalidArgumentException) {
+    $wildcardRejected = true;
+}
+expectCors($wildcardRejected, 'Curingas não devem ser aceitos na allowlist.');
 $tests++;
 
 // The CORS policy does not alter unrelated routes.
