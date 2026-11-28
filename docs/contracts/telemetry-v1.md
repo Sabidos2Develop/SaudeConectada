@@ -180,7 +180,7 @@ O formato padronizado do corpo de erro e o mapeamento aplicado de status HTTP es
 
 **Diretrizes confirmadas:** comunicação direta HTTP/JSON, sem broker, validação no backend.
 
-**Ainda pendente de decisão/implementação:** autenticação do dispositivo, gestão de credenciais, HTTPS no ambiente publicado, timeout, retentativas, idempotência, limites de tamanho/frequência, política para timestamps futuros/antigos, formato definitivo de erros e armazenamento do instante de recebimento.
+**Ainda pendente de decisão/implementação:** autenticação do dispositivo, gestão de credenciais, HTTPS no ambiente publicado, timeout, retentativas, idempotência, limites de tamanho/frequência, política para timestamps futuros/antigos e persistência do instante de recebimento. O formato de resposta HTTP da primeira implementação está documentado em `docs/api/telemetry-http-api-v1.md` e aguarda revisão junto com a Issue #5.
 
 Não embutir segredo no HTML/JavaScript: qualquer credencial colocada no navegador pode ser inspecionada. O identificador `device_id` identifica a origem lógica, mas não substitui autenticação.
 
