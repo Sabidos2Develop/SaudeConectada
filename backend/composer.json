@@ -12,7 +12,7 @@
   },
   "scripts": {
     "serve": "php -S 127.0.0.1:8080 -t public public/index.php",
-    "serve:simulator": "php -S 127.0.0.1:5500 -t ../iot/simulator",
+    "serve-simulator": "php -S 127.0.0.1:5500 -t ../iot/simulator",
     "test": "php ../tests/backend-smoke.php && php ../tests/backend-validation.php && php ../tests/backend-endpoint.php && php ../tests/backend-cors.php"
   }
 }
