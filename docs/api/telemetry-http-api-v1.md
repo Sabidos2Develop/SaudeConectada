@@ -26,6 +26,36 @@ Accept: application/json
 
 O corpo deve seguir os campos, tipos, unidades e métricas definidos em [telemetry-v1.md](../contracts/telemetry-v1.md).
 
+## CORS para o simulador no navegador
+
+A rota de telemetria aplica uma allowlist de origens exatas. No desenvolvimento local, quando nenhuma variável de ambiente é fornecida, são permitidas:
+
+- `http://127.0.0.1:5500`
+- `http://localhost:5500`
+
+O navegador pode enviar um preflight antes do POST JSON:
+
+```http
+OPTIONS /api/v1/telemetry HTTP/1.1
+Origin: http://127.0.0.1:5500
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: content-type
+```
+
+A resposta para um preflight permitido é `204 No Content`, com `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: POST, OPTIONS`, `Access-Control-Allow-Headers: Content-Type, Accept`, `Access-Control-Max-Age: 600` e `Vary` adequado.
+
+A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula. Exemplo:
+
+```powershell
+$env:SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS = "https://app.exemplo.org"
+```
+
+Origem não permitida retorna HTTP 403 sem refletir o valor de `Origin`. Métodos e cabeçalhos não autorizados no preflight também são rejeitados. Não usar curingas como `*` para contornar a configuração.
+
+A política só se aplica a `/api/v1/telemetry`; requisições sem `Origin` (por exemplo, cURL) mantêm o comportamento HTTP existente. CORS é uma política de acesso do navegador e não autentica o dispositivo nem substitui HTTPS, credenciais ou autorização.
+
+Sirva o HTML do simulador por HTTP, em vez de abri-lo como `file://`. Para o fluxo local, use a origem `http://127.0.0.1:5500` e o endpoint `http://127.0.0.1:8080/api/v1/telemetry`.
+
 ## Respostas
 
 ### 202 Accepted — mensagem recebida e validada
