@@ -59,7 +59,7 @@ Terminal 2 — servidor HTTP estático do simulador:
 composer run serve-simulator
 ```
 
-Abra `http://127.0.0.1:5500/simulador-smartband.html`. No campo de endpoint do simulador, utilize `http://127.0.0.1:8080/api/v1/telemetry`. O endereço padrão do HTML será alinhado pelo trabalho IoT relacionado à Issue #18.
+Abra `http://127.0.0.1:5500/simulador-smartband.html`. No campo de endpoint do simulador, utilize `http://127.0.0.1:8080/api/v1/telemetry`. O endereço padrão do HTML será alinhado pelo trabalho IoT relacionado à Issue #19.
 
 A lista de origens pode ser substituída pela variável de ambiente `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, com origens completas separadas por vírgula. Exemplo em PowerShell:
 
