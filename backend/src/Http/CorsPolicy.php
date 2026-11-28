@@ -155,7 +155,7 @@ final class CorsPolicy
             'Access-Control-Allow-Methods' => implode(', ', self::ALLOWED_METHODS),
             'Access-Control-Allow-Headers' => 'Content-Type, Accept',
             'Access-Control-Max-Age' => '600',
-            'Allow' => implode(', ', self::ALLOWED_METHODS),
+            'Allow' => implode(', ', self::ROUTE_METHODS),
             'Vary' => 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
         ]);
     }
