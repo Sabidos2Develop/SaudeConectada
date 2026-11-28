@@ -78,7 +78,7 @@ final class Response
     /**
      * @param array<string, string> $headers
      */
-    public static function empty(int $statusCode, array $headers = []): self
+    public static function noContent(int $statusCode, array $headers = []): self
     {
         return new self($statusCode, $headers, '');
     }
