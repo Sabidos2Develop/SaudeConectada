@@ -31,8 +31,10 @@ class MariaDBTelemetryRepository:
         query = Path(query_path).read_text(encoding="utf-8").strip()
         if not query or re.search(r"<[a-z][a-z0-9_ ]+>", query):
             raise ValueError("A consulta SQL ainda contém marcadores; adapte-a ao schema real do MariaDB")
-        if ":from_ts" not in query or ":to_ts" not in query:
-            raise ValueError("A consulta deve usar parâmetros vinculados :from_ts e :to_ts")
+        required_parameters = (":from_ts", ":to_ts", ":patient_id")
+        missing_parameters = [parameter for parameter in required_parameters if parameter not in query]
+        if missing_parameters:
+            raise ValueError(f"A consulta deve usar parâmetros vinculados: {', '.join(missing_parameters)}")
         return query
 
     def fetch_measurements(
@@ -41,12 +43,14 @@ class MariaDBTelemetryRepository:
         *,
         from_ts: datetime,
         to_ts: datetime,
+        patient_id: str,
     ) -> list[dict[str, Any]]:
-        """Executa SELECT parametrizado e retorna a projeção exigida pelo motor."""
+        """Executa SELECT parametrizado e limitado ao paciente solicitado."""
         query = self.load_query(query_path)
         with self.engine.connect() as connection:
             rows = connection.execute(
-                text(query), {"from_ts": from_ts, "to_ts": to_ts}
+                text(query),
+                {"from_ts": from_ts, "to_ts": to_ts, "patient_id": patient_id},
             ).mappings().all()
         result: list[dict[str, Any]] = []
         for source_row in rows:
