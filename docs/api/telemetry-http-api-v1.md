@@ -1,0 +1,120 @@
+# API HTTP — recebimento de telemetria v1
+
+- **Endpoint:** `POST /api/v1/telemetry`
+- **Contrato do payload:** SC-TELEMETRY v1.0
+- **Transporte:** HTTP + JSON direto, sem broker/intermediário
+- **Escopo:** Incremento 1 — receber e validar; não persistir
+
+## Requisição
+
+O cliente deve enviar:
+
+- `Content-Type: application/json`
+- `Accept: application/json`
+- Um objeto JSON correspondente ao contrato SC-TELEMETRY v1.0.
+- Uma única medição ou evento por requisição.
+
+O parâmetro `Content-Type` aceita parâmetros adicionais, como `charset=utf-8`.
+
+Exemplo:
+
+```http
+POST /api/v1/telemetry HTTP/1.1
+Content-Type: application/json
+Accept: application/json
+```
+
+O corpo deve seguir os campos, tipos, unidades e métricas definidos em [telemetry-v1.md](../contracts/telemetry-v1.md).
+
+## Respostas
+
+### 202 Accepted — mensagem recebida e validada
+
+A API retorna 202 somente quando o corpo é JSON válido, é um objeto e passa por todas as regras estruturais do SC-TELEMETRY v1.0.
+
+```json
+{
+  "status": "accepted",
+  "message": "Telemetria recebida e validada. A persistência não está disponível neste incremento.",
+  "persisted": false,
+  "received_at": "2026-11-28T17:30:00Z"
+}
+```
+
+- `received_at` é gerado pelo servidor em UTC e representa o instante de recebimento/processamento da requisição.
+- `timestamp` continua sendo o instante da medição informado pelo dispositivo.
+- `persisted: false` declara explicitamente que a mensagem não foi gravada em banco. O horário `received_at` também não é persistido nesta etapa.
+
+### Erros
+
+Todos os erros usam o envelope:
+
+```json
+{
+  "error": {
+    "code": "codigo_do_erro",
+    "message": "Descrição segura do problema."
+  }
+}
+```
+
+Em erros de validação, o objeto `error` também inclui `details`, uma lista de itens com `field`, `code` e `message`, sem reproduzir os valores enviados pelo dispositivo.
+
+| HTTP | Código | Quando ocorre |
+|---:|---|---|
+| 400 | `invalid_json` | Corpo não contém JSON válido |
+| 400 | `invalid_payload` | Raiz JSON não é um objeto |
+| 404 | `route_not_found` | Caminho não registrado |
+| 405 | `method_not_allowed` | Caminho existe, mas o método não é permitido; inclui o cabeçalho `Allow` |
+| 415 | `unsupported_media_type` | Content-Type ausente ou diferente de `application/json` |
+| 422 | `telemetry_validation_failed` | Objeto JSON válido, mas incompatível com o contrato |
+| 500 | `internal_server_error` | Falha inesperada; detalhes internos não são enviados ao cliente |
+
+### Exemplo de erro de validação
+
+```json
+{
+  "error": {
+    "code": "telemetry_validation_failed",
+    "message": "A mensagem não atende ao contrato SC-TELEMETRY v1.0.",
+    "details": [
+      {
+        "field": "patient_id",
+        "code": "required",
+        "message": "Campo obrigatório ausente."
+      }
+    ]
+  }
+}
+```
+
+## Exemplo de teste manual
+
+Com o servidor de desenvolvimento em execução na pasta `backend/`:
+
+```bash
+curl -i -X POST http://127.0.0.1:8080/api/v1/telemetry \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "schema_version": "1.0",
+    "device_id": "smartband-01",
+    "patient_id": "pat-9921",
+    "metric": "spo2",
+    "value": 98,
+    "unit": "%",
+    "timestamp": "2026-11-17T17:48:29.753Z"
+  }'
+```
+
+Uma mensagem conforme o contrato deve retornar HTTP 202, com `persisted: false`.
+
+## Limites de segurança e escopo
+
+- A rota não implementa autenticação do dispositivo nem autorização por cadastro. O valor de `device_id` não comprova a identidade de quem enviou a requisição.
+- Utilize o endpoint somente em ambiente local ou controlado. Não o exponha publicamente sem definir e implementar autenticação, HTTPS e controles operacionais.
+- A API não conecta ao MariaDB nem persiste a telemetria ou `received_at` no Incremento 1.
+- Não há fila ou broker intermediário.
+- Não há limites clínicos, diagnósticos ou regras de alerta.
+- Timeout, retentativas, idempotência, limite de corpo/frequência e CORS permanecem pendentes de decisão/implementação.
+- O corpo da requisição não é escrito nos logs. Erros inesperados são tratados pelo ponto de entrada HTTP sem expor stack trace ou segredos.
