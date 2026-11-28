@@ -133,3 +133,13 @@ def test_analysis_rejects_rule_lookback_larger_than_requested_history(monkeypatc
     with pytest.raises(HTTPException) as error:
         api.analyze(request)
     assert error.value.status_code == 422
+
+
+def test_analysis_request_rejects_history_longer_than_engine_window():
+    with pytest.raises(ValidationError, match="history_days"):
+        api.AnalysisRequest(patient_id="patient-test", history_days=22)
+
+
+def test_rule_lookback_cannot_exceed_engine_history_window():
+    with pytest.raises(ValidationError, match="lookback_hours"):
+        api.RuleDefinition.model_validate(valid_rule(lookback_hours=505))
