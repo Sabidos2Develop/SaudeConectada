@@ -48,7 +48,7 @@ O valor `95` é apenas ilustrativo para demonstrar o formato. Não deve ser inte
 - O campo `approval_state` não é aceito no payload. A aprovação é responsabilidade do backend, não da interface.
 - As regras numéricas exigem `threshold`; as regras booleanas (`fall_sensor` e `panic_button`) usam `is_true` ou `is_false` e não recebem `threshold`.
 - Para `blood_pressure`, `value_path` deve ser `systolic` ou `diastolic`. Para métricas escalares e eventos, deve ser `value`.
-- `lookback_hours` não pode exceder o período solicitado em `history_days`.
+- Nesta versão do motor, `history_days` aceita de 7 a 21 dias (7 dias de janela atual + até 14 dias de baseline); `lookback_hours` é limitado a 504 horas e não pode exceder `history_days`.
 - O envio de regras dinâmicas é o caminho esperado na integração PHP. O YAML local permanece disponível apenas como configuração auxiliar de desenvolvimento.
 
 ## Resposta — envelope
@@ -62,7 +62,7 @@ Cada alerta contém:
 | `alert_id` | string | Identificador determinístico do alerta para a mesma combinação de paciente, janela, conjunto de regras e versão. |
 | `patient_ref` | string | Referência pseudonimizada do paciente. |
 | `status` | string | Inicialmente `awaiting_human_review`. |
-| `category` | string | `measurement_condition`, `event_detected`, `trend_detected` ou `concurrent_measurement_changes`. |
+| `category` | string | `measurement_condition`, `event_detected`, `trend_detected` ou `concurrent_conditions`. |
 | `priority` | string | Prioridade operacional definida pela regra aprovada (`informational`, `review`, `priority`). Não é diagnóstico nem triagem autônoma de urgência. |
 | `created_at` | datetime UTC | Instante de geração do resultado. |
 | `period` | object | Início, fim e rótulo da janela analisada. |
