@@ -58,7 +58,7 @@ def test_blood_pressure_uses_nested_value_path():
     assert result.alerts[0].evidence[0].value["systolic"] == 158
 
 
-def test_multiple_metrics_are_grouped_as_concurrent_changes():
+def test_multiple_metric_conditions_are_grouped_together():
     rules = [
         make_rule("TEST-SPO2", "spo2", "lt", 95),
         make_rule("TEST-HR", "heart_rate", "gt", 100),
@@ -69,7 +69,7 @@ def test_multiple_metrics_are_grouped_as_concurrent_changes():
         [measurement(3, "spo2", 92), measurement(4, "heart_rate", 110, unit="bpm")],
         as_of=AS_OF,
     )
-    assert result.alerts[0].category == "concurrent_measurement_changes"
+    assert result.alerts[0].category == "concurrent_conditions"
     assert len(result.alerts[0].why_triggered) == 2
 
 
