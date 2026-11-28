@@ -6,6 +6,7 @@ namespace SaudeConectada\Backend;
 
 use SaudeConectada\Backend\Controllers\HealthController;
 use SaudeConectada\Backend\Controllers\TelemetryController;
+use SaudeConectada\Backend\Http\CorsPolicy;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Http\Response;
 use SaudeConectada\Backend\Http\Router;
