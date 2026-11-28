@@ -26,6 +26,14 @@ def test_analysis_is_descriptive_and_does_not_invent_clinical_alert():
     assert hr["current_mean"] == 105.0
     assert hr["change_percent"] == 50.0
 
+def test_blood_pressure_composite_is_split_into_components():
+    payload = {"patient_ref": "pat-synthetic-01",
+               "current_measurements": [measurement("m1", "blood_pressure", {"systolic": 120, "diastolic": 80}, "mmHg")]}
+    response = client.post("/internal/v1/analysis", json=payload)
+    assert response.status_code == 200
+    metrics = {x["metric"] for x in response.json()["evidence"]}
+    assert metrics == {"blood_pressure.diastolic", "blood_pressure.systolic"}
+
 def test_patient_mismatch_is_rejected():
     payload = {"patient_ref": "pat-synthetic-01",
                "current_measurements": [measurement("m1", "spo2", 98, "%")]}
