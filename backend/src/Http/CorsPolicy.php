@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SaudeConectada\\Backend\\Http;
+namespace SaudeConectada\Backend\Http;
 
 use InvalidArgumentException;
 
