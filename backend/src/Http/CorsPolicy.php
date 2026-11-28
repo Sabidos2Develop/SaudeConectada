@@ -17,7 +17,10 @@ final class CorsPolicy
     ];
 
     /** @var list<string> */
-    private const ALLOWED_METHODS = ['POST', 'OPTIONS'];
+    private const ALLOWED_METHODS = ['POST'];
+
+    /** @var list<string> */
+    private const ROUTE_METHODS = ['POST', 'OPTIONS'];
 
     /** @var list<string> */
     private const ALLOWED_HEADERS = ['accept', 'content-type'];
@@ -130,7 +133,7 @@ final class CorsPolicy
                     'message' => 'O método solicitado não é permitido para telemetria.',
                 ],
             ], 405, [
-                'Allow' => implode(', ', self::ALLOWED_METHODS),
+                'Allow' => implode(', ', self::ROUTE_METHODS),
             ]);
         }
 
