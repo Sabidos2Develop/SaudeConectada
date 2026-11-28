@@ -43,7 +43,7 @@ $preflight = $application->handle(new Request(
 expectCors($preflight->statusCode() === 204, 'Preflight permitido deve retornar HTTP 204.');
 expectCors($preflight->body() === '', 'Resposta preflight não deve ter corpo.');
 expectCors($preflight->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Preflight deve autorizar a origem exata.');
-expectCors($preflight->header('Access-Control-Allow-Methods') === 'POST, OPTIONS', 'Preflight deve informar os métodos permitidos.');
+expectCors($preflight->header('Access-Control-Allow-Methods') === 'POST', 'Preflight deve informar o método de requisição real permitido.');
 expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept', 'Preflight deve informar os cabeçalhos permitidos.');
 expectCors($preflight->header('Access-Control-Max-Age') === '600', 'Preflight deve definir cache de curta duração.');
 $tests++;
