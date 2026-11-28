@@ -45,7 +45,7 @@ class RuleDefinition(BaseModel):
     value_path: Literal["value", "systolic", "diastolic"] = "value"
     unit: str | None = Field(default=None, max_length=16)
     min_occurrences: int = Field(default=1, ge=1, le=1000)
-    lookback_hours: int = Field(default=168, ge=1, le=2160)
+    lookback_hours: int = Field(default=168, ge=1, le=504)
     priority: RulePriority = "review"
     enabled: bool = True
     questions: list[str] = Field(default_factory=list, max_length=10)
@@ -84,7 +84,7 @@ class AnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     patient_id: str = Field(min_length=1, max_length=128)
-    history_days: int = Field(default=21, ge=7, le=90)
+    history_days: int = Field(default=21, ge=7, le=21)
     ruleset_version: str | None = Field(default=None, min_length=1, max_length=64)
     rules: list[RuleDefinition] | None = Field(default=None, max_length=100)
 
