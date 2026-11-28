@@ -57,6 +57,7 @@ def analyze(request: AnalysisRequest) -> dict:
             query_path,
             from_ts=as_of - timedelta(days=request.history_days),
             to_ts=as_of + timedelta(seconds=1),
+            patient_id=request.patient_id,
         )
         engine = IntelligenceEngine(rules, ruleset_version=ruleset_version)
         result = engine.analyze_patient(request.patient_id, rows, as_of=as_of)
