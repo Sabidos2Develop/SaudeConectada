@@ -13,9 +13,23 @@ Protótipo Python de análise contextual de telemetria validada, geração de al
 
 O motor **não limpa, corrige, imputa ou reinterpreta dados**. A validação do payload e a padronização da telemetria permanecem sob responsabilidade do backend. A leitura de JSON no adaptador MariaDB serve apenas para decodificar a representação do banco.
 
+## Fluxo de regras configuráveis
+
+No fluxo integrado, as regras são criadas/gerenciadas na interface, mas o navegador **não chama diretamente o Colab nem a API interna Python**:
+
+1. O Front-end envia a configuração para o backend PHP.
+2. O PHP autentica o usuário, valida permissões, registra a versão/auditoria da regra e só encaminha regras aprovadas.
+3. O PHP chama `POST /internal/v1/analyze` por HTTP/JSON, enviando `patient_id`, `history_days`, `ruleset_version` e a lista `rules`.
+4. O serviço Python valida a estrutura recebida, consulta diretamente o MariaDB com SELECT parametrizado, aplica as regras e retorna o resultado JSON ao PHP.
+5. O PHP controla o acesso e entrega o resultado ao Front-end.
+
+O campo `approval_state` não é aceito no JSON de entrada. A aprovação deve ser determinada e auditada pelo PHP; a interface não pode aprovar a própria regra. O endpoint Python exige `X-Internal-Token` e deve permanecer em rede interna.
+
+Para execução manual/local, a API mantém compatibilidade com `SC_RULES_PATH` e o arquivo YAML. Esse arquivo é uma alternativa de configuração de desenvolvimento, não o mecanismo de atualização das regras da interface.
+
 ## Limites importantes do estado atual do repositório
 
-Na branch main consultada para este protótipo, a API de telemetria informa `persisted: false` e a persistência MariaDB está prevista para o Incremento 2. O repositório ainda não contém o schema real de telemetria. Por isso:
+Na branch `main` consultada para este protótipo, a API de telemetria informa `persisted: false` e a persistência MariaDB está prevista para o Incremento 2. O repositório ainda não contém o schema real de telemetria. Por isso:
 
 - O protótipo inclui um adaptador MariaDB somente de leitura.
 - `config/telemetry_read.sql.example` é um modelo intencionalmente não executável; deve ser adaptado quando o schema real for aprovado.
@@ -42,9 +56,9 @@ python -m pip install -r requirements.txt
 PYTHONPATH=src pytest -q
 ```
 
-## API interna opcional (execução em serviço)
+## API interna (execução em serviço)
 
-O pacote também inclui uma API FastAPI destinada a ser executada em ambiente de serviço, fora do Colab:
+O pacote inclui uma API FastAPI para ser executada em ambiente de serviço, fora do Colab:
 
 ```bash
 export SC_DB_URL='mysql+pymysql://...'
@@ -54,13 +68,19 @@ export SC_RULES_PATH='config/rules.yaml'
 uvicorn saude_conectada_intelligence.api:app --app-dir src --host 127.0.0.1 --port 8090
 ```
 
-A API oferece `GET /internal/v1/health` e `POST /internal/v1/analyze`. A rota de análise exige `X-Internal-Token` e consulta apenas o paciente solicitado, usando parâmetros SQL vinculados. Ela retorna o contrato JSON de análise, mas ainda não grava o alerta em tabela: a persistência depende de schema/migration aprovado para o módulo de inteligência. O FastAPI deve ficar em rede interna; o Front-end futuro deve conversar com o backend PHP, que controla autorização e exposição pública.
+Rotas:
+- `GET /internal/v1/health`
+- `POST /internal/v1/analyze` — exige `X-Internal-Token`.
+
+A requisição pode trazer um ruleset dinâmico em JSON (`ruleset_version` + `rules`) encaminhado pelo PHP. Quando ele não é enviado, a API usa o YAML local configurado por `SC_RULES_PATH`. A consulta ao MariaDB sempre é limitada ao paciente solicitado e ao período, com parâmetros SQL vinculados. A API retorna o contrato JSON de análise; ainda não grava o alerta nem seu ciclo de vida em tabela. A persistência depende de schema/migration aprovado para o módulo de inteligência.
+
+O FastAPI deve ficar em rede interna; o Front-end conversa com o backend PHP, que controla autorização e exposição pública. O PHP recebe a resposta JSON do serviço Python e a disponibiliza à aplicação.
 
 ## Executar no Google Colab
 
-Abra `notebooks/motor_inteligencia_colab.ipynb` no Colab. O notebook instala dependências, cria dados sintéticos, executa regras de demonstração `demo_only`, apresenta o JSON e deixa uma célula opcional para consulta ao MariaDB.
+Abra `notebooks/motor_inteligencia_colab.ipynb` no Colab. O notebook instala dependências, cria dados sintéticos, executa regras de demonstração `demo_only`, apresenta o JSON e deixa uma célula opcional para consulta MariaDB.
 
-O Colab é apropriado para execução manual, experimentação e validação do protótipo. Seus runtimes são temporários e não devem ser tratados como worker permanente, API sempre disponível ou monitor contínuo de produção. O processamento contínuo deverá ser executado em ambiente de serviço/worker apropriado quando a integração estiver pronta.
+O Colab é apropriado para execução manual, experimentação e validação do protótipo. Seus runtimes são temporários e não devem ser tratados como worker permanente, API sempre disponível ou monitor contínuo de produção. O notebook não é o endpoint que recebe chamadas da interface; a comunicação HTTP contínua é responsabilidade do serviço FastAPI executado fora do runtime do Colab.
 
 ## Conexão opcional com MariaDB no Colab
 
@@ -76,6 +96,7 @@ O Colab é apropriado para execução manual, experimentação e validação do 
 
 - Confirmar schema e persistência no Incremento 2.
 - Aprovar a consulta de leitura ou preferir endpoint interno do backend, caso exista.
+- Definir no backend o armazenamento, a autorização e a auditoria das regras criadas pela interface.
 - Validar regras, parâmetros, perguntas e prioridades com profissionais habilitados.
 - Definir tabelas/migrations para jobs, execuções, alertas, evidências, cursor e revisão humana.
 - Implementar serviço/worker contínuo fora do Colab e API interna autenticada.
