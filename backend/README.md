@@ -166,4 +166,4 @@ O controller não armazena dados nem registra o corpo recebido em logs. Erros in
 - Sem autenticação/autorização efetiva do dispositivo.
 - Sem integração com serviço de IA.
 - CORS para o endpoint local com allowlist configurável e preflight `OPTIONS` está implementado nesta branch; o teste ponta a ponta no navegador continua vinculado à Issue #8.
-- Timeout, retentativas, idempotência, limites operacionais e autenticação/autorização do dispositivo permanecem pendentes.
+- Timeout, retentativas, idempotência e limites operacionais permanecem pendentes.
