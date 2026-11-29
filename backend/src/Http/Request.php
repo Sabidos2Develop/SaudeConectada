@@ -26,10 +26,12 @@ final class Request
         array $headers = []
     ) {
         $query = parse_url($path, PHP_URL_QUERY);
+        $queryStringValid = true;
         $this->queryParameters = self::parseQueryString(
             is_string($query) ? $query : null,
-            $this->queryStringValid
+            $queryStringValid
         );
+        $this->queryStringValid = $queryStringValid;
         $this->method = strtoupper($method);
         $this->path = self::normalisePath($path);
         $this->body = $body;
