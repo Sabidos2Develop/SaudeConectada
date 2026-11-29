@@ -69,10 +69,6 @@ foreach ($timestampFractions as $timestamp) {
     $tests++;
 }
 
-$timestampTooPrecise = $validPayloads[0];
-$timestampTooPrecise['timestamp'] = '2026-11-17T17:48:29.1234567Z';
-$invalidCases[] = [$timestampTooPrecise, 'invalid_format', 'Timestamp com sete casas fracionárias deve ser rejeitado.'];
-
 foreach ($validPayloads as $index => $payload) {
     $result = $validator->validate(payloadObject($payload));
     expect($result->isValid(), 'Payload válido ' . ($index + 1) . ' foi rejeitado: ' . json_encode($result->errors()));
@@ -81,6 +77,10 @@ foreach ($validPayloads as $index => $payload) {
 }
 
 $invalidCases = [];
+
+$timestampTooPrecise = $validPayloads[0];
+$timestampTooPrecise['timestamp'] = '2026-11-17T17:48:29.1234567Z';
+$invalidCases[] = [$timestampTooPrecise, 'invalid_format', 'Timestamp com sete casas fracionárias deve ser rejeitado.'];
 $missingPatient = $validPayloads[0];
 unset($missingPatient['patient_id']);
 $invalidCases[] = [$missingPatient, 'required', 'Campo obrigatório ausente deve ser rejeitado.'];
