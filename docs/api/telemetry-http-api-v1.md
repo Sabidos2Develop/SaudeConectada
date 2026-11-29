@@ -5,6 +5,66 @@
 - **Transporte:** HTTP + JSON direto, sem broker/intermediário
 - **Escopo:** Incrementos 1 e 2 — recebimento, validação e persistência MariaDB
 
+## Consulta do histórico
+
+### GET /api/v1/telemetry
+
+A consulta do histórico compartilha o caminho do recebimento; o método HTTP diferencia as operações. O Front-end consulta somente a API e nunca acessa MariaDB diretamente.
+
+Parâmetros:
+
+| Parâmetro | Regra |
+|---|---|
+| patient_id | Obrigatório; não vazio; até 128 caracteres Unicode |
+| from | Obrigatório; ISO 8601 com timezone explícito |
+| to | Obrigatório; ISO 8601 com timezone explícito |
+| metric | Opcional; uma das seis métricas do SC-TELEMETRY v1.0 |
+| page | Inteiro positivo; padrão 1 |
+| per_page | Inteiro de 1 a 100; padrão 20 |
+
+O intervalo usa \`measured_at_utc >= from\` e \`measured_at_utc < to\`: início inclusivo e fim exclusivo. As duas datas são normalizadas para UTC antes da consulta, \`from\` deve ser anterior a \`to\` e a distância máxima permitida é 90 dias. O fuso explícito é obrigatório; ao enviar um offset positivo em query string, codifique o sinal \`+\` como \`%2B\`.
+
+A ordenação é \`measured_at_utc DESC, id DESC\`. A paginação usa \`LIMIT/OFFSET\`; consultas de contagem e dados aplicam os mesmos filtros. Os parâmetros são vinculados em prepared statements. Em uma base estática, a ordenação e a paginação são determinísticas; inserções concorrentes entre páginas podem deslocar registros.
+
+Exemplo:
+
+\`\`\`http
+GET /api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=spo2&page=1&per_page=20
+Accept: application/json
+\`\`\`
+
+Resposta HTTP 200:
+
+\`\`\`json
+{
+  "data": [
+    {
+      "id": "4821",
+      "schema_version": "1.0",
+      "device_id": "smartband-01",
+      "patient_id": "pat-9921",
+      "metric": "spo2",
+      "value": 98,
+      "unit": "%",
+      "measured_at": "2026-11-17T17:48:29.753000Z",
+      "received_at": "2026-11-17T17:48:30.123456Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 20,
+    "total": 45,
+    "total_pages": 3
+  }
+}
+\`\`\`
+
+\`id\` é serializado como string decimal para preservar o BIGINT. \`value\` mantém o tipo JSON original: número, objeto composto de pressão arterial ou booleano. \`measured_at\` e \`received_at\` são UTC com seis dígitos fracionários. Quando não há registros, a API retorna HTTP 200 com \`data: []\`, \`total: 0\` e \`total_pages: 0\`.
+
+Parâmetros ausentes, repetidos, desconhecidos ou inválidos retornam HTTP 400 com \`error.code = invalid_query_parameters\` e detalhes por campo. Banco indisponível retorna HTTP 503; falha de consulta retorna HTTP 500 com envelope seguro.
+
+A consulta não autentica nem autoriza o solicitante. \`patient_id\` é somente um filtro e não comprova permissão de acesso. Mantenha esta rota em ambiente local/controlado até os controles da Issue #25 estarem implementados.
+
 ## Requisição
 
 O cliente deve enviar:
@@ -23,9 +83,9 @@ A rota de telemetria aplica uma allowlist de origens exatas. No desenvolvimento 
 - `http://127.0.0.1:5500`
 - `http://localhost:5500`
 
-O navegador pode enviar um preflight `OPTIONS` antes do POST JSON. A resposta para um preflight permitido é `204 No Content`, com os cabeçalhos CORS documentados abaixo. Origem, método ou cabeçalho não autorizado é rejeitado. A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula.
+O navegador pode enviar um preflight `OPTIONS` antes das operações GET ou POST. A resposta para um preflight permitido é `204 No Content`, com os cabeçalhos CORS documentados abaixo. Origem, método ou cabeçalho não autorizado é rejeitado. A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula.
 
-A política só se aplica a `/api/v1/telemetry`; requisições sem `Origin` (por exemplo, cURL) mantêm o comportamento HTTP existente. CORS é uma política de acesso do navegador e não autentica o dispositivo nem substitui HTTPS, credenciais ou autorização.
+A política só se aplica a `/api/v1/telemetry` e permite GET e POST; requisições sem `Origin` (por exemplo, cURL) mantêm o comportamento HTTP existente. CORS é uma política de acesso do navegador e não autentica o dispositivo nem substitui HTTPS, credenciais ou autorização.
 
 ## Resposta de sucesso
 

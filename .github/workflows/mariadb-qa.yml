@@ -103,4 +103,5 @@ jobs:
           php backend/bin/migrate.php up
           php tests/database/migrations-smoke.php
           php tests/database/http-pdo-integration.php
+          php tests/database/http-history-integration.php
           php backend/bin/migrate.php status

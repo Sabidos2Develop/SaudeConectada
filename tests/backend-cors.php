@@ -24,6 +24,11 @@ final class CorsTestTelemetryRepository implements TelemetryRepositoryInterface
     {
         return (string) $this->nextId++;
     }
+
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    {
+        return ['records' => [], 'total' => 0];
+    }
 }
 
 $allowedOrigin = 'http://127.0.0.1:5500';
@@ -55,9 +60,39 @@ $preflight = $application->handle(new Request(
 expectCors($preflight->statusCode() === 204, 'Preflight permitido deve retornar HTTP 204.');
 expectCors($preflight->body() === '', 'Resposta preflight não deve ter corpo.');
 expectCors($preflight->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Preflight deve autorizar a origem exata.');
-expectCors($preflight->header('Access-Control-Allow-Methods') === 'POST', 'Preflight deve informar o método de requisição real permitido.');
+expectCors($preflight->header('Access-Control-Allow-Methods') === 'GET, POST', 'Preflight deve informar GET e POST.');
 expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept', 'Preflight deve informar os cabeçalhos permitidos.');
 expectCors($preflight->header('Access-Control-Max-Age') === '600', 'Preflight deve definir cache de curta duração.');
+$tests++;
+
+// Browser preflight for the GET history route.
+$getPreflight = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'GET',
+        'Access-Control-Request-Headers' => 'accept',
+    ]
+));
+expectCors($getPreflight->statusCode() === 204, 'Preflight GET permitido deve retornar HTTP 204.');
+expectCors($getPreflight->header('Access-Control-Allow-Methods') === 'GET, POST', 'Preflight deve declarar GET e POST.');
+$tests++;
+
+// Allowed browser GET receives CORS headers on the actual history response.
+$allowedGet = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Accept' => 'application/json',
+    ]
+));
+expectCors($allowedGet->statusCode() === 200, 'GET válido de origem autorizada deve retornar HTTP 200.');
+expectCors($allowedGet->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Resposta GET deve autorizar a origem exata.');
+expectCors($allowedGet->header('Vary') === 'Origin', 'Resposta GET deve variar pelo cabeçalho Origin.');
 $tests++;
 
 // Allowed browser POST receives CORS headers on the actual API response.
@@ -134,11 +169,11 @@ $wrongMethod = $application->handle(new Request(
     '',
     [
         'Origin' => $allowedOrigin,
-        'Access-Control-Request-Method' => 'GET',
+        'Access-Control-Request-Method' => 'DELETE',
     ]
 ));
 expectCors($wrongMethod->statusCode() === 405, 'Método não permitido no preflight deve retornar HTTP 405.');
-expectCors($wrongMethod->header('Allow') === 'POST, OPTIONS', 'Preflight deve informar os métodos aceitos.');
+expectCors($wrongMethod->header('Allow') === 'GET, POST, OPTIONS', 'Preflight deve informar os métodos aceitos.');
 $tests++;
 
 $wrongHeader = $application->handle(new Request(

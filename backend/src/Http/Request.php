@@ -9,6 +9,9 @@ final class Request
     private string $method;
     private string $path;
     private string $body;
+    private bool $queryStringValid;
+    /** @var array<string, list<string>> */
+    private array $queryParameters;
 
     /** @var array<string, string> */
     private array $headers;
@@ -22,6 +25,13 @@ final class Request
         string $body = '',
         array $headers = []
     ) {
+        $query = parse_url($path, PHP_URL_QUERY);
+        $queryStringValid = true;
+        $this->queryParameters = self::parseQueryString(
+            is_string($query) ? $query : null,
+            $queryStringValid
+        );
+        $this->queryStringValid = $queryStringValid;
         $this->method = strtoupper($method);
         $this->path = self::normalisePath($path);
         $this->body = $body;
@@ -31,7 +41,6 @@ final class Request
     public static function fromGlobals(): self
     {
         $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
-        $path = parse_url($requestUri, PHP_URL_PATH);
         $body = file_get_contents('php://input');
 
         $headers = [];
@@ -57,7 +66,7 @@ final class Request
 
         return new self(
             $_SERVER['REQUEST_METHOD'] ?? 'GET',
-            is_string($path) && $path !== '' ? $path : '/',
+            is_string($requestUri) && $requestUri !== '' ? $requestUri : '/',
             $body === false ? '' : $body,
             $headers
         );
@@ -78,6 +87,22 @@ final class Request
         return $this->body;
     }
 
+    /**
+     * Query values are retained as lists so callers can reject duplicate keys
+     * instead of silently accepting the first or last supplied value.
+     *
+     * @return array<string, list<string>>
+     */
+    public function queryParameters(): array
+    {
+        return $this->queryParameters;
+    }
+
+    public function queryStringIsValid(): bool
+    {
+        return $this->queryStringValid;
+    }
+
     public function header(string $name): ?string
     {
         foreach ($this->headers as $headerName => $value) {
@@ -87,6 +112,55 @@ final class Request
         }
 
         return null;
+    }
+
+    /**
+     * @param-out bool $valid
+     * @return array<string, list<string>>
+     */
+    private static function parseQueryString(?string $query, bool &$valid): array
+    {
+        $valid = true;
+        $parameters = [];
+
+        if ($query === null || $query === '') {
+            return $parameters;
+        }
+
+        foreach (explode('&', $query) as $part) {
+            if ($part === '') {
+                continue;
+            }
+
+            $pair = explode('=', $part, 2);
+            $rawName = $pair[0];
+            $rawValue = $pair[1] ?? '';
+
+            if (
+                preg_match('/%(?![A-Fa-f0-9]{2})/', $rawName) === 1
+                || preg_match('/%(?![A-Fa-f0-9]{2})/', $rawValue) === 1
+            ) {
+                $valid = false;
+                return [];
+            }
+
+            $name = rawurldecode(str_replace('+', ' ', $rawName));
+            $value = rawurldecode(str_replace('+', ' ', $rawValue));
+
+            if (
+                preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/D', $name) !== 1
+                || preg_match('//u', $value) !== 1
+                || preg_match('/[\x00-\x1F\x7F]/u', $value) === 1
+            ) {
+                $valid = false;
+                return [];
+            }
+
+            $parameters[$name] ??= [];
+            $parameters[$name][] = $value;
+        }
+
+        return $parameters;
     }
 
     private static function normalisePath(string $path): string

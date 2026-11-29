@@ -19,4 +19,31 @@ interface TelemetryRepositoryInterface
      * } $record
      */
     public function persist(array $record): string;
+
+    /**
+     * Return a page of records matching the patient and UTC measurement interval.
+     *
+     * @return array{
+     *   records:list<array{
+     *     id:string,
+     *     schema_version:string,
+     *     device_id:string,
+     *     patient_id:string,
+     *     metric:string,
+     *     value:mixed,
+     *     unit:?string,
+     *     measured_at:string,
+     *     received_at:string
+     *   }>,
+     *   total:int
+     * }
+     */
+    public function findHistory(
+        string $patientId,
+        string $fromUtc,
+        string $toUtc,
+        ?string $metric,
+        int $limit,
+        int $offset
+    ): array;
 }

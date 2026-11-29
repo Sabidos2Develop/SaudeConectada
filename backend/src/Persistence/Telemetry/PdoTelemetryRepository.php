@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SaudeConectada\Backend\Persistence\Telemetry;
 
 use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use Throwable;
 
@@ -79,5 +81,111 @@ final class PdoTelemetryRepository implements TelemetryRepositoryInterface
                 $exception
             );
         }
+    }
+
+    public function findHistory(
+        string $patientId,
+        string $fromUtc,
+        string $toUtc,
+        ?string $metric,
+        int $limit,
+        int $offset
+    ): array {
+        try {
+            $pdo = ($this->connectionFactory)();
+            if (!$pdo instanceof PDO) {
+                throw new \UnexpectedValueException('A fábrica de conexão não retornou PDO.');
+            }
+        } catch (Throwable $exception) {
+            throw new PersistenceUnavailableException(
+                'Não foi possível estabelecer conexão com o banco de dados.',
+                $exception
+            );
+        }
+
+        try {
+            $where = 'WHERE patient_id = :patient_id'
+                . ' AND measured_at_utc >= :from_utc'
+                . ' AND measured_at_utc < :to_utc';
+            $parameters = [
+                ':patient_id' => $patientId,
+                ':from_utc' => $fromUtc,
+                ':to_utc' => $toUtc,
+            ];
+
+            if ($metric !== null) {
+                $where .= ' AND metric = :metric';
+                $parameters[':metric'] = $metric;
+            }
+
+            $countStatement = $pdo->prepare(
+                'SELECT COUNT(*) FROM telemetry_records ' . $where
+            );
+            foreach ($parameters as $name => $value) {
+                $countStatement->bindValue($name, $value, PDO::PARAM_STR);
+            }
+            $countStatement->execute();
+            $total = (int) $countStatement->fetchColumn();
+
+            $statement = $pdo->prepare(
+                'SELECT
+                    id,
+                    schema_version,
+                    device_id,
+                    patient_id,
+                    metric,
+                    value_json,
+                    unit,
+                    measured_at_utc,
+                    received_at_utc
+                FROM telemetry_records
+                ' . $where . '
+                ORDER BY measured_at_utc DESC, id DESC
+                LIMIT :limit OFFSET :offset'
+            );
+            foreach ($parameters as $name => $value) {
+                $statement->bindValue($name, $value, PDO::PARAM_STR);
+            }
+            $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
+            $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+            $statement->execute();
+
+            $records = [];
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $records[] = [
+                    'id' => (string) $row['id'],
+                    'schema_version' => (string) $row['schema_version'],
+                    'device_id' => (string) $row['device_id'],
+                    'patient_id' => (string) $row['patient_id'],
+                    'metric' => (string) $row['metric'],
+                    'value' => json_decode((string) $row['value_json'], false, 512, JSON_THROW_ON_ERROR),
+                    'unit' => $row['unit'] === null ? null : (string) $row['unit'],
+                    'measured_at' => self::formatUtcTimestamp((string) $row['measured_at_utc']),
+                    'received_at' => self::formatUtcTimestamp((string) $row['received_at_utc']),
+                ];
+            }
+
+            return [
+                'records' => $records,
+                'total' => $total,
+            ];
+        } catch (Throwable $exception) {
+            throw new TelemetryQueryException(
+                'Não foi possível consultar o histórico persistido.',
+                $exception
+            );
+        }
+    }
+
+    private static function formatUtcTimestamp(string $databaseValue): string
+    {
+        $utc = new DateTimeZone('UTC');
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u', $databaseValue, $utc);
+
+        if ($date === false) {
+            throw new \RuntimeException('O banco retornou timestamp em formato inesperado.');
+        }
+
+        return $date->format('Y-m-d\TH:i:s.u\Z');
     }
 }

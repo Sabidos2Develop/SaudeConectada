@@ -28,6 +28,11 @@ final class InMemoryTelemetryRepository implements TelemetryRepositoryInterface
 
         return (string) count($this->records);
     }
+
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    {
+        return ['records' => [], 'total' => 0];
+    }
 }
 
 final class UnavailableTelemetryRepository implements TelemetryRepositoryInterface
@@ -36,6 +41,11 @@ final class UnavailableTelemetryRepository implements TelemetryRepositoryInterfa
     {
         throw new PersistenceUnavailableException('safe test failure');
     }
+
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    {
+        return ['records' => [], 'total' => 0];
+    }
 }
 
 final class FailedTelemetryRepository implements TelemetryRepositoryInterface
@@ -43,6 +53,11 @@ final class FailedTelemetryRepository implements TelemetryRepositoryInterface
     public function persist(array $record): string
     {
         throw new TelemetryPersistenceException('safe test failure');
+    }
+
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    {
+        return ['records' => [], 'total' => 0];
     }
 }
 
@@ -240,12 +255,12 @@ $tests++;
 
 // A known path with another method returns 405 and declares its allowed method.
 $wrongMethodResponse = $application->handle(
-    new Request('GET', '/api/v1/telemetry')
+    new Request('PUT', '/api/v1/telemetry')
 );
 $wrongMethodBody = json_decode($wrongMethodResponse->body(), true, 512, JSON_THROW_ON_ERROR);
 expectEndpoint($wrongMethodResponse->statusCode() === 405, 'Método não permitido deve retornar HTTP 405.');
 expectEndpoint(($wrongMethodBody['error']['code'] ?? null) === 'method_not_allowed', 'Erro de método deve ser padronizado.');
-expectEndpoint($wrongMethodResponse->header('Allow') === 'POST', 'Resposta 405 deve informar o método permitido.');
+expectEndpoint($wrongMethodResponse->header('Allow') === 'GET, POST', 'Resposta 405 deve informar GET e POST permitidos.');
 $tests++;
 
 // Unknown paths remain 404.
