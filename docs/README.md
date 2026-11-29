@@ -4,6 +4,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 
 ## Documentos
 
+- [Plano emergencial de entrega em 72 horas](gestao/plano-emergencial-entrega-72h.md) — diretriz temporária de prioridades, responsabilidades, marcos, critérios de aceite e roteiro da demonstração ao vivo.
 - [Estrutura inicial do repositório](architecture/estrutura-inicial.md)
 - [Backlog do Incremento 1 — Comunicação e coleta de dados](increments/incremento-1-backlog.md)
 - [Contrato interno de telemetria v1.0](contracts/telemetry-v1.md)
@@ -20,3 +21,4 @@ A especificação-base consolidada do projeto deve ser mantida como documento de
 - Não transformar exemplos em regras clínicas ou requisitos não aprovados.
 - Registrar mudanças em contratos, arquitetura, tecnologia e regras de negócio.
 - Relacionar Issues e Pull Requests aos requisitos e critérios de aceite.
+- Durante o prazo emergencial de três dias, seguir o [plano de entrega em 72 horas](gestao/plano-emergencial-entrega-72h.md), sem tratar adiamentos temporários como requisitos concluídos.
