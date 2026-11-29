@@ -95,6 +95,18 @@ final class TelemetryHistoryController
             }
         }
 
+        $fromUtcDate = $from?->setTimezone($this->utc);
+        $toUtcDate = $to?->setTimezone($this->utc);
+
+        foreach (['from' => $fromUtcDate, 'to' => $toUtcDate] as $field => $utcDate) {
+            if ($utcDate !== null) {
+                $utcYear = (int) $utcDate->format('Y');
+                if ($utcYear < 1000 || $utcYear > 9999) {
+                    $this->addError($errors, $field, 'outside_database_range', 'A data normalizada para UTC deve estar entre os anos 1000 e 9999.');
+                }
+            }
+        }
+
         if ($from !== null && $to !== null) {
             if ($from >= $to) {
                 $this->addError($errors, 'to', 'invalid_range', 'to deve ser posterior a from.');
@@ -148,8 +160,8 @@ final class TelemetryHistoryController
             ], 400);
         }
 
-        $fromUtc = $from->setTimezone($this->utc)->format('Y-m-d H:i:s.u');
-        $toUtc = $to->setTimezone($this->utc)->format('Y-m-d H:i:s.u');
+        $fromUtc = $fromUtcDate->format('Y-m-d H:i:s.u');
+        $toUtc = $toUtcDate->format('Y-m-d H:i:s.u');
         $offset = ($page - 1) * $perPage;
 
         try {

@@ -80,6 +80,21 @@ expectCors($getPreflight->statusCode() === 204, 'Preflight GET permitido deve re
 expectCors($getPreflight->header('Access-Control-Allow-Methods') === 'GET, POST', 'Preflight deve declarar GET e POST.');
 $tests++;
 
+// Allowed browser GET receives CORS headers on the actual history response.
+$allowedGet = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Accept' => 'application/json',
+    ]
+));
+expectCors($allowedGet->statusCode() === 200, 'GET válido de origem autorizada deve retornar HTTP 200.');
+expectCors($allowedGet->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Resposta GET deve autorizar a origem exata.');
+expectCors($allowedGet->header('Vary') === 'Origin', 'Resposta GET deve variar pelo cabeçalho Origin.');
+$tests++;
+
 // Allowed browser POST receives CORS headers on the actual API response.
 $allowedPost = $application->handle(new Request(
     'POST',

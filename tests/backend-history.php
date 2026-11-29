@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use SaudeConectada\Backend\Application;
 use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Persistence\Telemetry\PersistenceUnavailableException;
+use SaudeConectada\Backend\Persistence\Telemetry\TelemetryQueryException;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
 
 require dirname(__DIR__) . '/backend/vendor/autoload.php';
@@ -80,6 +82,33 @@ final class HistoryTestRepository implements TelemetryRepositoryInterface
     }
 }
 
+
+final class HistoryUnavailableRepository implements TelemetryRepositoryInterface
+{
+    public function persist(array $record): string
+    {
+        return '1';
+    }
+
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    {
+        throw new PersistenceUnavailableException('database not available');
+    }
+}
+
+final class HistoryFailedRepository implements TelemetryRepositoryInterface
+{
+    public function persist(array $record): string
+    {
+        return '1';
+    }
+
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    {
+        throw new TelemetryQueryException('query failed');
+    }
+}
+
 /** @return array<string, mixed> */
 function historyRecord(
     string $id,
@@ -148,6 +177,16 @@ expectHistory($metricBody['pagination']['per_page'] === 20, 'per_page padrão de
 expectHistory($metricBody['pagination']['page'] === 1, 'page padrão deve ser 1.');
 $tests++;
 
+
+foreach (['spo2', 'heart_rate', 'temperature', 'blood_pressure', 'fall_sensor', 'panic_button'] as $supportedMetric) {
+    $supportedResponse = $application->handle(new Request(
+        'GET',
+        '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=' . $supportedMetric
+    ));
+    expectHistory($supportedResponse->statusCode() === 200, 'Métrica permitida deve ser aceita: ' . $supportedMetric);
+}
+$tests++;
+
 $empty = $application->handle(new Request(
     'GET',
     '/api/v1/telemetry?patient_id=missing&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
@@ -164,6 +203,7 @@ $invalidQueries = [
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-02-30T00%3A00%3A00Z&to=2026-03-01T00%3A00%3A00Z', 'Data civil inválida deve ser rejeitada.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-30T00%3A00%3A00Z&to=2026-11-01T00%3A00%3A00Z', 'Intervalo invertido deve ser rejeitado.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-01-01T00%3A00%3A00Z&to=2026-04-02T00%3A00%3A00Z', 'Intervalo superior a 90 dias deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=1000-01-01T00%3A00%3A00%2B23%3A00&to=1000-01-02T00%3A00%3A00Z', 'A normalização UTC não pode sair do intervalo DATETIME do MariaDB.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=temperature%20OR%201%3D1', 'Métrica desconhecida deve ser rejeitada.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&page=0', 'page zero deve ser rejeitada.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&per_page=101', 'per_page acima de 100 deve ser rejeitado.'],
@@ -188,6 +228,22 @@ $tooLong = $application->handle(new Request(
     '/api/v1/telemetry?patient_id=' . $patientTooLong . '&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
 ));
 expectHistory($tooLong->statusCode() === 400, 'patient_id acima de 128 caracteres deve ser rejeitado.');
+$tests++;
+
+
+$validQuery = '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z';
+$unavailableApplication = new Application(telemetryRepository: new HistoryUnavailableRepository());
+$unavailableResponse = $unavailableApplication->handle(new Request('GET', $validQuery));
+$unavailableBody = json_decode($unavailableResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+expectHistory($unavailableResponse->statusCode() === 503, 'Banco indisponível deve retornar HTTP 503.');
+expectHistory(($unavailableBody['error']['code'] ?? null) === 'persistence_unavailable', 'Erro de conexão deve usar código seguro.');
+$tests++;
+
+$failedApplication = new Application(telemetryRepository: new HistoryFailedRepository());
+$failedResponse = $failedApplication->handle(new Request('GET', $validQuery));
+$failedBody = json_decode($failedResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+expectHistory($failedResponse->statusCode() === 500, 'Falha de consulta deve retornar HTTP 500.');
+expectHistory(($failedBody['error']['code'] ?? null) === 'history_query_failed', 'Falha de consulta deve usar código padronizado.');
 $tests++;
 
 echo 'OK: ' . $tests . " cenários da consulta paginada do histórico.\n";
