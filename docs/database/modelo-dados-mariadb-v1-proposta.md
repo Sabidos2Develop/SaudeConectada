@@ -275,6 +275,8 @@ CREATE TABLE telemetry_records (
 
 As expressões das constraints foram escritas para evitar que unidade NULL ou caminhos JSON ausentes resultem em UNKNOWN/NULL aceito pelo MariaDB. O uso de COALESCE nas verificações de tipo transforma ausência de tipo em string vazia (e, portanto, FALSE); JSON_CONTAINS_PATH exige simultaneamente os dois componentes da pressão arterial.
 
+A constraint `chk_telemetry_schema_version` limita esta primeira estrutura à versão `1.0`. Quando uma versão compatível futura do contrato for suportada, a inclusão deverá ocorrer por migration explícita que atualize a constraint e os testes correspondentes; não ampliar a lista implicitamente.
+
 O DDL contém decisões deliberadamente explícitas e, portanto, sujeitas a revisão:
 
 - limites de 128 caracteres Unicode para IDs, também impostos no contrato e no validador PHP;
@@ -352,6 +354,8 @@ backend/
         ├── 0001_create_telemetry_records.up.sql
         └── 0001_create_telemetry_records.down.sql
 ~~~
+
+O runner deverá adquirir um lock consultivo do MariaDB antes de inspecionar ou aplicar migrations (por exemplo, `GET_LOCK('saude_conectada_migrations', timeout)` na mesma conexão PDO usada durante a execução). Se o lock não for obtido, deverá encerrar sem executar DDL. O lock deve ser liberado em bloco `finally` com `RELEASE_LOCK(...)`, inclusive em caso de erro; como locks consultivos são vinculados à conexão, o runner não poderá trocar de conexão no meio da operação.
 
 O mecanismo de execução deverá manter uma tabela de controle schema_migrations, com ao menos:
 
