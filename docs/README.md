@@ -8,7 +8,8 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 - [Backlog do Incremento 1 — Comunicação e coleta de dados](increments/incremento-1-backlog.md)
 - [Contrato interno de telemetria v1.0](contracts/telemetry-v1.md)
 - [API HTTP de recebimento de telemetria e CORS](api/telemetry-http-api-v1.md)
-- [Proposta de modelo de dados MariaDB — Incremento 2 / Issue #28](database/modelo-dados-mariadb-v1-proposta.md)
+- [Modelo de dados MariaDB aprovado — Incremento 2 / Issue #28](database/modelo-dados-mariadb-v1-proposta.md)
+- [Execução de migrations, versionamento e rollback](../backend/database/migrations/README.md)
 - [Registro de decisões técnicas](decisions/README.md)
 
 ## Fonte de requisitos

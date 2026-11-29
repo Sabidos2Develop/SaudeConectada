@@ -1,12 +1,12 @@
-# Proposta de modelo de dados MariaDB — SC-TELEMETRY v1.0
+# Modelo de dados MariaDB aprovado — SC-TELEMETRY v1.0
 
 - **Issue:** #28 — Modelo de dados MariaDB e migrations
 - **Incremento:** 2 — Persistência e histórico
-- **Status:** **PROPOSTA PARA REVISÃO — NÃO APROVADA PARA IMPLEMENTAÇÃO**
-- **Versão do documento:** 0.1
-- **Data:** 28/11/2026
+- **Status:** **APROVADO PELO RESPONSÁVEL DO PROJETO PARA IMPLEMENTAÇÃO**
+- **Versão do documento:** 1.0
+- **Data de aprovação:** 29/11/2026
 
-> Este documento propõe o schema e as regras de evolução. O SQL abaixo é ilustrativo para revisão arquitetural: não é uma migration executável nem autorização para criar tabelas. A Issue #28 exige aprovação do Arquiteto/Líder Técnico, QA e responsável do projeto antes da implementação.
+> O responsável do projeto aprovou este modelo em 29/11/2026 e autorizou a implementação das migrations, conexão PDO e persistência nas Issues #28, #29 e #30. O DDL executável foi materializado em `backend/database/migrations/0001_create_telemetry_records.up.sql`; o arquivo `.down.sql` correspondente é compensatório e destrutivo. A aprovação do modelo não equivale à aprovação final de QA da implementação.
 
 ## 1. Objetivo e premissas
 
@@ -184,9 +184,9 @@ O filtro obrigatório por paciente e intervalo deve usar parâmetros PDO. O filt
 
 Não proponho particionamento nesta fase: ainda não há volume de dados medido que justifique essa complexidade. Índices adicionais devem ser orientados por consultas reais e EXPLAIN, evitando custo desnecessário de escrita em cada telemetria.
 
-## 8. Proposta de DDL (rascunho para revisão)
+## 8. DDL de referência da migration inicial
 
-O bloco abaixo demonstra como as decisões acima poderiam ser materializadas em MariaDB 11.4. **Não executar nem versionar como migration antes da aprovação da proposta.**
+O bloco abaixo documenta a estrutura aprovada em MariaDB 11.4. A migration executável correspondente está em `backend/database/migrations/0001_create_telemetry_records.up.sql`; mantenha este DDL de referência sincronizado com o arquivo versionado.
 
 ~~~sql
 CREATE TABLE telemetry_records (
@@ -246,7 +246,7 @@ CREATE TABLE telemetry_records (
             )
             OR (
                 metric = 'blood_pressure'
-                AND JSON_TYPE(value_json) = 'OBJECT'
+                AND COALESCE(JSON_TYPE(value_json), '') = 'OBJECT'
                 AND JSON_CONTAINS_PATH(
                     value_json,
                     'all',
@@ -285,7 +285,7 @@ O DDL contém decisões deliberadamente explícitas e, portanto, sujeitas a revi
 - forma e tipo de value_json por métrica;
 - três índices compostos.
 
-Se qualquer uma dessas decisões não for aprovada, o DDL deve ser ajustado antes de virar migration.
+Essas decisões foram aprovadas pelo responsável do projeto em 29/11/2026 e estão refletidas na migration inicial. Alterações futuras devem ser propostas por nova migration versionada.
 
 ## 9. Duplicidade e idempotência
 
@@ -342,9 +342,9 @@ Essa projeção deve ser formalizada e revisada junto ao contrato do endpoint de
 
 ## 11. Migrations, versionamento e rollback
 
-### 11.1 Organização sugerida
+### 11.1 Organização implementada
 
-Após aprovação, usar migrations SQL explícitas no repositório:
+A implementação aprovada utiliza migrations SQL explícitas no repositório:
 
 ~~~text
 backend/
@@ -355,7 +355,7 @@ backend/
         └── 0001_create_telemetry_records.down.sql
 ~~~
 
-O runner deverá adquirir um lock consultivo do MariaDB antes de inspecionar ou aplicar migrations (por exemplo, `GET_LOCK('saude_conectada_migrations', timeout)` na mesma conexão PDO usada durante a execução). Se o lock não for obtido, deverá encerrar sem executar DDL. O lock deve ser liberado em bloco `finally` com `RELEASE_LOCK(...)`, inclusive em caso de erro; como locks consultivos são vinculados à conexão, o runner não poderá trocar de conexão no meio da operação.
+O runner `backend/bin/migrate.php` adquire um lock consultivo do MariaDB antes de inspecionar ou aplicar migrations (por exemplo, `GET_LOCK('saude_conectada_migrations', timeout)` na mesma conexão PDO usada durante a execução). Se o lock não for obtido, deverá encerrar sem executar DDL. O lock deve ser liberado em bloco `finally` com `RELEASE_LOCK(...)`, inclusive em caso de erro; como locks consultivos são vinculados à conexão, o runner não poderá trocar de conexão no meio da operação.
 
 O mecanismo de execução deverá manter uma tabela de controle schema_migrations, com ao menos:
 
@@ -365,7 +365,7 @@ O mecanismo de execução deverá manter uma tabela de controle schema_migration
 | checksum_sha256 | CHAR(64) ASCII | Detecta alteração de migration já aplicada. |
 | applied_at_utc | DATETIME(6) | Momento de aplicação em UTC. |
 
-Pode ser um runner PHP CLI pequeno baseado em PDO e SQL versionado, sem introduzir framework. Na primeira execução, o próprio runner cria a tabela de controle por um bootstrap fixo e documentado; esse bootstrap não é uma migration de domínio. O runner deverá listar migrations por ordem, aplicar apenas as pendentes, verificar checksum das já aplicadas e falhar claramente diante de divergência. Não editar migration já aplicada; criar sempre uma nova migration para evolução. Como DDL pode ser confirmado antes de o runner registrar o checksum, uma interrupção nesse intervalo exige inspeção de SHOW CREATE TABLE e reconciliação manual do ledger; não se deve contornar a situação com IF NOT EXISTS sem verificar a estrutura.
+O runner PHP CLI em `backend/src/Database/MigrationRunner.php` é baseado em PDO e SQL versionado, sem introduzir framework. Na primeira execução, o próprio runner cria a tabela de controle por um bootstrap fixo e documentado; esse bootstrap não é uma migration de domínio. O runner deverá listar migrations por ordem, aplicar apenas as pendentes, verificar checksum das já aplicadas e falhar claramente diante de divergência. Não editar migration já aplicada; criar sempre uma nova migration para evolução. Como DDL pode ser confirmado antes de o runner registrar o checksum, uma interrupção nesse intervalo exige inspeção de SHOW CREATE TABLE e reconciliação manual do ledger; não se deve contornar a situação com IF NOT EXISTS sem verificar a estrutura.
 
 ### 11.2 Regras de aplicação
 
@@ -378,7 +378,7 @@ Pode ser um runner PHP CLI pequeno baseado em PDO e SQL versionado, sem introduz
 
 ### 11.3 Rollback
 
-Cada migration deverá ter um arquivo .down.sql correspondente, com a operação inversa documentada. O rollback deve ser explícito, limitado inicialmente à última migration e exigir confirmação quando destrutivo.
+Cada migration possui um arquivo `.down.sql` correspondente, com a operação inversa documentada. O rollback é explícito, limitado à última migration, exige `--confirm` e é permitido somente quando `SAUDE_CONECTADA_APP_ENV` é `development` ou `test`.
 
 **Atenção:** MariaDB executa commit implícito em vários comandos DDL, incluindo CREATE TABLE, ALTER TABLE e DROP TABLE. Portanto, não se deve prometer que ROLLBACK transacional desfará uma migration DDL. O .down.sql é uma operação compensatória, não um rollback transacional.
 
@@ -407,30 +407,37 @@ QA deverá validar em uma instância MariaDB da versão aprovada, não apenas po
 
 Nenhum resultado desses testes é declarado nesta proposta: ainda não existe migration nem schema aplicado.
 
-## 13. Decisões necessárias para aprovação
+## 13. Decisões registradas para a baseline aprovada
 
-| # | Decisão | Recomendação do Backend | Validação pendente |
+As recomendações e decisões desta seção foram aprovadas pelo responsável do projeto em 29/11/2026. Os testes de implementação permanecem sujeitos ao workflow MariaDB 11.4 e à revisão independente de QA.
+
+| # | Decisão | Baseline aprovada | Estado da validação |
 |---:|---|---|---|
-| 1 | Versão MariaDB | 11.4 LTS, com patch atualizado no ambiente | Arquiteto + responsável |
-| 2 | Tabela central | Uma tabela telemetry_records | Arquiteto + QA |
-| 3 | Valor polimórfico | Coluna value_json JSON com checks por métrica | Arquiteto + QA |
-| 4 | Comprimento de IDs | Até 128 caracteres, alinhando contrato e validador | Arquiteto + IoT + QA |
-| 5 | Precisão temporal | UTC, DATETIME(6), aceitar no máximo 6 casas fracionárias | Arquiteto + QA |
-| 6 | Índices | Três compostos listados na seção 7 | Arquiteto + QA |
-| 7 | Idempotência | Sem UNIQUE/deduplicação até chave explícita aprovada | Arquiteto + responsável |
-| 8 | Migrations | SQL up/down, controle de versão/checksum via runner PHP CLI | Arquiteto + QA |
-| 9 | Projeção canônica | Campos da seção 10, independente do schema físico | Arquiteto + IA + API |
+| 1 | Versão MariaDB | 11.4 LTS, com patch atualizado no ambiente | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 2 | Tabela central | Uma tabela telemetry_records | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 3 | Valor polimórfico | Coluna value_json JSON com checks por métrica | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 4 | Comprimento de IDs | Até 128 caracteres, alinhando contrato e validador | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 5 | Precisão temporal | UTC, DATETIME(6), aceitar no máximo 6 casas fracionárias | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 6 | Índices | Três compostos listados na seção 7 | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 7 | Idempotência | Sem UNIQUE/deduplicação até chave explícita aprovada | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 8 | Migrations | SQL up/down, controle de versão/checksum via runner PHP CLI | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
+| 9 | Projeção canônica | Campos da seção 10, independente do schema físico | Aprovado para implementação; validação de execução pelo workflow MariaDB 11.4 e QA independente em andamento |
 
-## 14. Limites desta proposta
+## 14. Limites desta baseline aprovada
 
-Não faz parte desta entrega:
+Fazem parte da implementação autorizada e rastreada nas Issues #28–#30:
 
-- criar/aplicar migration ou tabela;
-- implementar conexão PDO (#29);
-- alterar o endpoint para persistir (#30);
-- implementar endpoint de histórico (#31);
-- modificar o protótipo de IA (#24);
-- criar cadastros, alertas, limites clínicos ou diagnóstico;
-- publicar ou expor externamente a API.
+- migration inicial SQL versionada e rollback compensatório;
+- runner PDO com ledger, checksum SHA-256 e lock consultivo;
+- factory de conexão PDO com variáveis de ambiente e configuração local;
+- repository transacional para persistir mensagens validadas.
 
-**Próxima etapa após revisão:** incorporar ajustes do Arquiteto/Líder Técnico e QA, submeter as decisões ao responsável do projeto e somente então transformar o DDL aprovado em migration versionada.
+Permanecem fora deste escopo:
+
+- endpoint de consulta de histórico (#31);
+- adaptação do protótipo de IA (#24);
+- cadastros de pacientes/dispositivos e tabelas de alertas;
+- limites clínicos, diagnóstico ou prescrição;
+- publicação/exposição externa da API, sujeita aos controles da Issue #25.
+
+**Próxima etapa:** executar o workflow de aplicação, rollback e reaplicação no MariaDB 11.4 descartável, registrar evidências e encaminhar a implementação para revisão independente de QA. Esta aprovação do modelo não autoriza merge automático.

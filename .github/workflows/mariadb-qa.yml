@@ -1,4 +1,4 @@
-name: MariaDB 11.4 - QA
+name: MariaDB 11.4 - Migration and persistence QA
 
 on:
   pull_request:
@@ -6,8 +6,13 @@ on:
       - main
     paths:
       - ".github/workflows/mariadb-qa.yml"
-      - "docs/database/modelo-dados-mariadb-v1-proposta.md"
-      - "tests/database/mariadb_qa.py"
+      - "backend/**"
+      - "docs/database/**"
+      - "docs/api/telemetry-http-api-v1.md"
+      - "tests/database/**"
+      - "tests/backend-*.php"
+      - "compose.yaml"
+      - ".env.example"
   workflow_dispatch:
 
 permissions:
@@ -19,15 +24,14 @@ concurrency:
 
 jobs:
   database-validation:
-    name: Constraints, schema and query behavior
+    name: PHP, migrations, rollback and MariaDB integration
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     services:
       mariadb:
         image: mariadb:11.4
         env:
-          # Disposable CI-only credentials. Never reuse outside this job.
           MARIADB_ROOT_PASSWORD: qa_root_password_only
           MARIADB_DATABASE: saude_conectada_qa
           MARIADB_USER: qa_user
@@ -41,6 +45,13 @@ jobs:
           --health-retries=20
 
     env:
+      SAUDE_CONECTADA_DB_HOST: 127.0.0.1
+      SAUDE_CONECTADA_DB_PORT: "3306"
+      SAUDE_CONECTADA_DB_NAME: saude_conectada_qa
+      SAUDE_CONECTADA_DB_USER: qa_user
+      SAUDE_CONECTADA_DB_PASSWORD: qa_password_only
+      SAUDE_CONECTADA_DB_CONNECT_TIMEOUT: "5"
+      SAUDE_CONECTADA_APP_ENV: test
       MARIADB_HOST: 127.0.0.1
       MARIADB_PORT: "3306"
       MARIADB_DATABASE: saude_conectada_qa
@@ -51,14 +62,44 @@ jobs:
       - name: Checkout da PR
         uses: actions/checkout@v4
 
-      - name: Configurar Python
-        uses: actions/setup-python@v5
+      - name: Configurar PHP com PDO MySQL
+        uses: shivammathur/setup-php@v2
         with:
-          python-version: "3.12"
+          php-version: "8.3"
+          extensions: pdo_mysql
+          coverage: none
 
-      - name: Instalar cliente MariaDB para Python
+      - name: Verificar runtime PHP
+        run: |
+          php --version
+          php -m | grep -i '^pdo_mysql$'
+
+      - name: Instalar dependências e autoload
+        run: composer --working-dir=backend install --no-interaction --prefer-dist --no-progress
+
+      - name: Executar regressão HTTP e validação PHP
+        run: |
+          composer --working-dir=backend test
+          find backend tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Aplicar migrations e verificar idempotência
+        run: |
+          php backend/bin/migrate.php up
+          php backend/bin/migrate.php up
+          php backend/bin/migrate.php status
+
+      - name: Validar constraints e consultas no MariaDB 11.4
         run: |
           python -m pip install --disable-pip-version-check "PyMySQL==1.1.1"
+          python tests/database/mariadb_qa.py
 
-      - name: Executar testes reais no MariaDB 11.4
-        run: python tests/database/mariadb_qa.py
+      - name: Executar rollback compensatório em banco descartável
+        run: |
+          php backend/bin/migrate.php rollback --confirm
+          php tests/database/migrations-smoke.php --expect-rolled-back
+
+      - name: Reaplicar migration e validar persistência PDO
+        run: |
+          php backend/bin/migrate.php up
+          php tests/database/migrations-smoke.php
+          php backend/bin/migrate.php status

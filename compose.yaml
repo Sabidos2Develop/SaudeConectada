@@ -1,0 +1,23 @@
+name: saude-conectada
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Defina MARIADB_ROOT_PASSWORD no .env}
+      MARIADB_DATABASE: ${SAUDE_CONECTADA_DB_NAME:-saude_conectada}
+      MARIADB_USER: ${SAUDE_CONECTADA_DB_USER:-saude_app}
+      MARIADB_PASSWORD: ${SAUDE_CONECTADA_DB_PASSWORD:?Defina SAUDE_CONECTADA_DB_PASSWORD no .env}
+    ports:
+      - "127.0.0.1:${SAUDE_CONECTADA_DB_PORT_FORWARD:-3307}:3306"
+    volumes:
+      - saude_conectada_mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  saude_conectada_mariadb_data:

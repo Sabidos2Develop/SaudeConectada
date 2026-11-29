@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use SaudeConectada\Backend\Application;
 use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Persistence\Telemetry\PersistenceUnavailableException;
+use SaudeConectada\Backend\Persistence\Telemetry\TelemetryPersistenceException;
+use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
 
 require dirname(__DIR__) . '/backend/vendor/autoload.php';
 
@@ -14,7 +17,37 @@ function expectEndpoint(bool $condition, string $message): void
     }
 }
 
-$application = new Application();
+final class InMemoryTelemetryRepository implements TelemetryRepositoryInterface
+{
+    /** @var list<array<string, mixed>> */
+    public array $records = [];
+
+    public function persist(array $record): string
+    {
+        $this->records[] = $record;
+
+        return (string) count($this->records);
+    }
+}
+
+final class UnavailableTelemetryRepository implements TelemetryRepositoryInterface
+{
+    public function persist(array $record): string
+    {
+        throw new PersistenceUnavailableException('safe test failure');
+    }
+}
+
+final class FailedTelemetryRepository implements TelemetryRepositoryInterface
+{
+    public function persist(array $record): string
+    {
+        throw new TelemetryPersistenceException('safe test failure');
+    }
+}
+
+$repository = new InMemoryTelemetryRepository();
+$application = new Application(telemetryRepository: $repository);
 $validPayloads = [
     [
         'schema_version' => '1.0',
@@ -69,14 +102,14 @@ $validPayloads = [
         'patient_id' => 'pat-9921',
         'metric' => 'panic_button',
         'value' => false,
-        'timestamp' => '2026-11-17T17:48:29.753Z',
+        'timestamp' => '2026-11-17T14:48:29.753-03:00',
     ],
 ];
 $jsonHeaders = ['Content-Type' => 'application/json; charset=utf-8'];
 $tests = 0;
 
-// Every metric in SC-TELEMETRY v1.0 must pass through the HTTP endpoint.
-foreach ($validPayloads as $payload) {
+// Every SC-TELEMETRY metric is persisted only after validation and commit.
+foreach ($validPayloads as $index => $payload) {
     $response = $application->handle(
         new Request(
             'POST',
@@ -87,20 +120,45 @@ foreach ($validPayloads as $payload) {
     );
     $body = json_decode($response->body(), true, 512, JSON_THROW_ON_ERROR);
 
-    expectEndpoint($response->statusCode() === 202, 'Métrica válida deve retornar HTTP 202: ' . $payload['metric']);
-    expectEndpoint(($body['status'] ?? null) === 'accepted', 'Resposta deve indicar aceitação.');
-    expectEndpoint(($body['persisted'] ?? null) === false, 'Resposta não deve afirmar persistência.');
+    expectEndpoint($response->statusCode() === 201, 'Métrica válida deve retornar HTTP 201: ' . $payload['metric']);
+    expectEndpoint(($body['status'] ?? null) === 'created', 'Resposta deve indicar criação persistida.');
+    expectEndpoint(($body['persisted'] ?? null) === true, 'Resposta só pode afirmar persistência após commit.');
+    expectEndpoint(($body['record_id'] ?? null) === (string) ($index + 1), 'Resposta deve incluir o identificador persistido.');
 
-    if ($tests === 0) {
+    if ($index === 0) {
         expectEndpoint(
             $response->header('Content-Type') === 'application/json; charset=utf-8',
             'Resposta deve ser JSON UTF-8.'
         );
         expectEndpoint(
             is_string($body['received_at'] ?? null)
-                && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $body['received_at']) === 1,
-            'Resposta deve incluir received_at em UTC, gerado pelo servidor.'
+                && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/', $body['received_at']) === 1,
+            'Resposta deve incluir received_at UTC com microssegundos.'
         );
+    }
+
+    $stored = $repository->records[$index];
+    expectEndpoint(
+        $stored['measured_at_utc'] === '2026-11-17 17:48:29.753000',
+        'Timestamp da medição deve ser normalizado para UTC e preservar microssegundos.'
+    );
+    expectEndpoint(
+        $stored['received_at_utc'] === str_replace(['T', 'Z'], [' ', ''], $body['received_at']),
+        'Timestamp de recebimento persistido deve ser o mesmo informado na resposta.'
+    );
+
+    $decodedValue = json_decode($stored['value_json'], false, 512, JSON_THROW_ON_ERROR);
+    expectEndpoint(
+        get_debug_type($decodedValue) === match ($payload['metric']) {
+            'spo2', 'heart_rate' => 'int',
+            'temperature' => 'float',
+            'blood_pressure' => 'stdClass',
+            'fall_sensor', 'panic_button' => 'bool',
+        },
+        'value_json deve preservar o tipo JSON da métrica ' . $payload['metric']
+    );
+    if (in_array($payload['metric'], ['fall_sensor', 'panic_button'], true)) {
+        expectEndpoint($stored['unit'] === null, 'Eventos não devem persistir unidade.');
     }
 
     $tests++;
@@ -137,24 +195,47 @@ expectEndpoint($arrayRootResponse->statusCode() === 400, 'Raiz JSON que não sej
 expectEndpoint(($arrayRootBody['error']['code'] ?? null) === 'invalid_payload', 'Raiz JSON inválida deve ter código invalid_payload.');
 $tests++;
 
-// Valid JSON that does not comply with SC-TELEMETRY v1.0 returns 422 with safe details.
+// Invalid telemetry is never passed to the repository.
+$countBeforeInvalid = count($repository->records);
 $invalidPayload = $validPayloads[0];
 unset($invalidPayload['patient_id']);
-$invalidJson = json_encode($invalidPayload, JSON_THROW_ON_ERROR);
 $invalidResponse = $application->handle(
-    new Request('POST', '/api/v1/telemetry', $invalidJson, $jsonHeaders)
+    new Request('POST', '/api/v1/telemetry', json_encode($invalidPayload, JSON_THROW_ON_ERROR), $jsonHeaders)
 );
 $invalidBody = json_decode($invalidResponse->body(), true, 512, JSON_THROW_ON_ERROR);
 expectEndpoint($invalidResponse->statusCode() === 422, 'Mensagem incompatível com o contrato deve retornar HTTP 422.');
-expectEndpoint(
-    ($invalidBody['error']['code'] ?? null) === 'telemetry_validation_failed',
-    'Erro de validação deve ter código telemetry_validation_failed.'
-);
+expectEndpoint(($invalidBody['error']['code'] ?? null) === 'telemetry_validation_failed', 'Erro de validação deve ser padronizado.');
 expectEndpoint(
     is_array($invalidBody['error']['details'] ?? null)
         && ($invalidBody['error']['details'][0]['field'] ?? null) === 'patient_id',
-    'Resposta de validação deve apresentar detalhes estruturados sem refletir valores recebidos.'
+    'Resposta de validação deve apresentar detalhes estruturados.'
 );
+expectEndpoint(
+    count($repository->records) === $countBeforeInvalid,
+    'Payload inválido não pode chegar ao repositório.'
+);
+$tests++;
+
+// Database outages and write failures must never be reported as successful persistence.
+$unavailableApp = new Application(telemetryRepository: new UnavailableTelemetryRepository());
+$unavailableResponse = $unavailableApp->handle(
+    new Request('POST', '/api/v1/telemetry', $validJson, $jsonHeaders)
+);
+$unavailableBody = json_decode($unavailableResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+expectEndpoint($unavailableResponse->statusCode() === 503, 'Banco indisponível deve retornar HTTP 503.');
+expectEndpoint(($unavailableBody['error']['code'] ?? null) === 'persistence_unavailable', 'Falha de conexão deve ter código seguro.');
+expectEndpoint(!str_contains($unavailableResponse->body(), 'safe test failure'), 'Resposta não deve expor detalhes internos.');
+$tests++;
+
+$failedApp = new Application(telemetryRepository: new FailedTelemetryRepository());
+$failedResponse = $failedApp->handle(
+    new Request('POST', '/api/v1/telemetry', $validJson, $jsonHeaders)
+);
+$failedBody = json_decode($failedResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+expectEndpoint($failedResponse->statusCode() === 500, 'Falha de gravação/commit deve retornar HTTP 500.');
+expectEndpoint(($failedBody['error']['code'] ?? null) === 'persistence_failed', 'Falha de gravação deve ter código próprio.');
+expectEndpoint(($failedBody['persisted'] ?? false) === false, 'Falha nunca deve afirmar persistência.');
+expectEndpoint(!str_contains($failedResponse->body(), 'safe test failure'), 'Resposta não deve expor detalhes internos.');
 $tests++;
 
 // A known path with another method returns 405 and declares its allowed method.

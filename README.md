@@ -61,3 +61,16 @@ No Incremento 1, um único simulador reúne as medições dos diferentes sensore
 - **Segurança antes de exposição externa:** autenticação/autorização, HTTPS e controles operacionais continuam obrigatórios e estão rastreados na [Issue #25](https://github.com/Sabidos2Develop/SaudeConectada/issues/25).
 
 Consulte as [Issues do repositório](https://github.com/Sabidos2Develop/SaudeConectada/issues) para acompanhar tarefas, dependências e andamento.
+
+
+## Estado técnico — Incremento 2
+
+O Incremento 1 (recebimento e validação HTTP da telemetria) está concluído. O Incremento 2 está em implementação nas Issues #28–#30:
+
+- Modelo MariaDB 11.4 aprovado para implementação pelo responsável do projeto em 29/11/2026.
+- Migration versionada, rollback compensatório e runner com ledger/checksum.
+- Conexão PDO configurada por variáveis de ambiente e arquivo `.env` local.
+- Persistência das seis métricas após validação e commit confirmado.
+- MariaDB local persistente via `compose.yaml`; testes de integração usam um MariaDB 11.4 descartável no GitHub Actions.
+
+Consulte [Backend README](backend/README.md), [guia de migrations](backend/database/migrations/README.md) e [contrato HTTP de telemetria](docs/api/telemetry-http-api-v1.md). O endpoint continua restrito a ambiente local/controlado enquanto os requisitos pré-publicação da Issue #25 não forem implementados. A Issue #31 (consulta de histórico) permanece fora desta entrega.

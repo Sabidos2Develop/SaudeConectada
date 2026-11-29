@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Integration QA for the proposed SC-TELEMETRY MariaDB DDL.
+"""Integration QA for the versioned SC-TELEMETRY MariaDB migration.
 
-Applies only the illustrative DDL in proposal section 8 to the disposable
-GitHub Actions database. This is not a migration or production installer.
+The migration is applied by the PHP runner before this harness starts.
+This test suite only exercises the resulting disposable MariaDB schema.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -18,7 +19,7 @@ import pymysql
 from pymysql.cursors import DictCursor
 
 ROOT = Path(__file__).resolve().parents[2]
-PROPOSAL = ROOT / "docs/database/modelo-dados-mariadb-v1-proposta.md"
+MIGRATION = ROOT / "backend/database/migrations/0001_create_telemetry_records.up.sql"
 ISO8601_RE = re.compile(
     r"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}"
     r"(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})\Z"
@@ -121,30 +122,48 @@ class MariaDBQA:
         result.update(overrides)
         return result
 
-    def apply_proposal_ddl(self) -> None:
-        document = PROPOSAL.read_text(encoding="utf-8")
-        section = re.search(
-            r"## 8\. Proposta de DDL \(rascunho para revisão\)([\s\S]*?)(?=\n## 9\.)",
-            document,
-        )
-        if not section:
-            raise RuntimeError("Could not locate DDL section 8 in the proposal")
-        match = re.search(r"~~~sql\s*\n([\s\S]*?)\n~~~", section.group(1))
-        if not match:
-            raise RuntimeError("Could not extract the SQL block from proposal section 8")
-        ddl = match.group(1).strip()
-        if not ddl.upper().startswith("CREATE TABLE TELEMETRY_RECORDS"):
-            raise RuntimeError("Extracted SQL is not the expected telemetry_records DDL")
+    def assert_migration_schema(self) -> None:
+        if not MIGRATION.is_file():
+            raise RuntimeError(f"Versioned migration not found: {MIGRATION}")
 
+        migration_checksum = hashlib.sha256(MIGRATION.read_bytes()).hexdigest()
         with self.connection.cursor() as cursor:
-            cursor.execute("SET SESSION time_zone = '+00:00'")
+            cursor.execute("SHOW CREATE TABLE telemetry_records")
+            table = cursor.fetchone()
+            if not table:
+                raise AssertionError("telemetry_records table is absent")
+            create_sql = str(table.get("Create Table") or "")
+            if "CREATE TABLE" not in create_sql.upper():
+                raise AssertionError(f"Unexpected SHOW CREATE TABLE result: {table!r}")
+
             cursor.execute(
-                "SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'STRICT_ALL_TABLES')"
+                """
+                SELECT checksum_sha256
+                FROM schema_migrations
+                WHERE version = '0001_create_telemetry_records'
+                """
             )
-            # This database is an isolated disposable CI service.
-            cursor.execute("DROP TABLE IF EXISTS telemetry_records")
-            cursor.execute(ddl)
-        self.connection.commit()
+            applied_checksum = cursor.fetchone()
+
+        if not applied_checksum:
+            raise AssertionError("Version 0001 is missing from schema_migrations")
+        if applied_checksum["checksum_sha256"] != migration_checksum:
+            raise AssertionError(
+                "schema_migrations checksum differs from the versioned .up.sql migration"
+            )
+
+        required_fragments = (
+            "chk_telemetry_schema_version",
+            "chk_telemetry_metric",
+            "chk_telemetry_unit",
+            "chk_telemetry_value_shape",
+            "idx_telemetry_patient_time_id",
+            "idx_telemetry_patient_metric_time_id",
+            "idx_telemetry_device_time_id",
+        )
+        for fragment in required_fragments:
+            if fragment.lower() not in create_sql.lower():
+                raise AssertionError(f"Missing schema object in SHOW CREATE TABLE: {fragment}")
 
     def run(self) -> int:
         with self.connection.cursor() as cursor:
@@ -161,7 +180,7 @@ class MariaDBQA:
             raise RuntimeError(f"Expected UTC session, received {session_zone!r}")
 
         self.case("MariaDB 11.4.x and UTC session confirmed", lambda: None)
-        self.case("Extract and apply proposal DDL to disposable database", self.apply_proposal_ddl)
+        self.case("Versioned migration created telemetry_records and checksum matches ledger", self.assert_migration_schema)
         self.case("Six valid telemetry metrics preserve JSON types", self.test_six_metrics)
         self.test_schema_and_metric_constraints()
         self.test_unit_constraints()
