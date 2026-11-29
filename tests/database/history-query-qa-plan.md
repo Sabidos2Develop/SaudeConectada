@@ -7,9 +7,9 @@ Validar a leitura do histórico no MariaDB 11.4 em paralelo ao Backend, reaprove
 - [x] Matriz de cenários e fixtures sintéticas definidas.
 - [x] Contrato GET publicado na Issue #31 e implementado na branch `backend/issue-31-telemetry-history` (PR #40).
 - [x] Revisão inicial da implementação e registro dos complementos solicitados na PR #40.
-- [ ] Testes automatizados complementares na PR de QA.
-- [ ] Integração por servidor HTTP/socket + cliente HTTP, além do teste in-process existente.
-- [ ] Execução integrada completa no SHA final do Backend e regressão aprovada.
+- [x] Testes automatizados complementares publicados na PR #41.
+- [x] Integração por servidor HTTP/socket + cliente HTTP, além do teste in-process existente.
+- [x] Execução complementar no SHA candidato da PR #40 aprovada no workflow #13; [ ] repetir/confirmar no SHA final integrado da `main`.
 
 Os itens pendentes não são considerados aprovados. A evidência publicada do workflow #11 (MariaDB 11.4.14, 47/47 e integração GET) é positiva para o SHA reportado, mas não substitui os complementos abaixo.
 
@@ -91,3 +91,13 @@ Complementos registrados como comentário de QA na PR #40:
 ## Evidências e relatório final
 
 O relatório deve registrar SHA testado, versão exata do MariaDB, workflow, casos aprovados/reprovados/bloqueados, evidência HTTP e limitações. Nenhum cenário pendente pode ser contado como aprovado. A Issue #32 só deve ser concluída após execução integrada e regressão no commit final.
+
+
+## Execução complementar — 2026-11-29
+
+- PR de testes: https://github.com/Sabidos2Develop/SaudeConectada/pull/41 (Draft; base `backend/issue-31-telemetry-history`).
+- SHA candidato validado: `ad2df08506cba0b0a3f0ede227d79d4e2d83c27a`.
+- Workflow #13: https://github.com/Sabidos2Develop/SaudeConectada/actions/runs/46274131415 — **success**.
+- MariaDB 11.4; regressão POST existente, lint PHP, migrations, suite MariaDB, integração PDO/in-process e nova integração HTTP/socket concluídas com sucesso.
+- Complementos exercitados: seis métricas com tipos/unidades; bordas inclusiva/exclusiva e registros externos; paginação integral com empate de timestamps e página além da última; entradas maliciosas em patient_id/metric/page/per_page; tráfego GET pelo socket HTTP.
+- A Issue #32 permanece aberta. O relatório final e a aprovação QA independente dependem da repetição/confirmacão no SHA integrado final da `main`.
