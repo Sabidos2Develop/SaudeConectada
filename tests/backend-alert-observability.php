@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use SaudeConectada\\Backend\\Alerts\\Application\\AlertBatchProcessor;
-use SaudeConectada\\Backend\\Alerts\\Engine\\DeterministicRuleEvaluator;
-use SaudeConectada\\Backend\\Alerts\\Processing\\AlertProcessingException;
-use SaudeConectada\\Backend\\Persistence\\Alerts\\AlertBatchRepositoryInterface;
-use SaudeConectada\\Backend\\Persistence\\Alerts\\InvalidPersistedTelemetryException;
+use SaudeConectada\Backend\Alerts\Application\AlertBatchProcessor;
+use SaudeConectada\Backend\Alerts\Engine\DeterministicRuleEvaluator;
+use SaudeConectada\Backend\Alerts\Processing\AlertProcessingException;
+use SaudeConectada\Backend\Persistence\Alerts\AlertBatchRepositoryInterface;
+use SaudeConectada\Backend\Persistence\Alerts\InvalidPersistedTelemetryException;
 
 require dirname(__DIR__) . '/backend/vendor/autoload.php';
 
@@ -165,4 +165,4 @@ alertObservabilityExpect(str_contains($log, 'telemetry_record_id=987654321'), 'L
 alertObservabilityExpect(!str_contains($log, 'SENSITIVE_PAYLOAD_NOT_FOR_LOGS'), 'Log não pode expor conteúdo ou mensagem de parsing.');
 $tests++;
 
-echo 'OK: ' . $tests . " grupos de cenários de observabilidade segura do processador de alertas.\\n";
+echo 'OK: ' . $tests . " grupos de cenários de observabilidade segura do processador de alertas.\n";
