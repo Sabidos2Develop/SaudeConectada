@@ -148,7 +148,7 @@ O operador e o `threshold` são numéricos e a unidade é `mmHg`. A seleção do
 - `lookback_seconds > 0`: avalia medições da mesma métrica e do mesmo paciente no intervalo inclusivo `[anchor_time - lookback_seconds, anchor_time]`.
 - A condição é atendida quando pelo menos `min_occurrences` medições no intervalo satisfazem o operador e o parâmetro.
 - A medição âncora é o registro que está sendo processado; medições com `id` superior ao da âncora não entram no cálculo, mesmo que tenham timestamp igual ou anterior. Isso torna o resultado reproduzível no instante da avaliação.
-- Quando houver mais correspondências que o mínimo, serão vinculadas como evidência as `min_occurrences` correspondências mais recentes do intervalo, ordenadas cronologicamente no retorno. O alerta também registra a quantidade total encontrada.
+- Quando `lookback_seconds = 0`, `min_occurrences` deve ser igual a 1. Quando houver mais correspondências que o mínimo, serão vinculadas como evidência as `min_occurrences` correspondências mais recentes do intervalo, ordenadas cronologicamente no retorno. O alerta também registra a quantidade total encontrada.
 - A janela é calculada sobre `measured_at_utc`, não sobre `received_at_utc`.
 
 Dados insuficientes, unidade incompatível, valor inválido ou contexto temporal incompleto não devem ser convertidos em condição atendida. A execução deverá registrar a falha/limitação operacional de forma segura e permitir identificar a regra e a medição envolvidas.
@@ -270,7 +270,7 @@ Existe no máximo um alerta ativo por combinação exata de:
 
 `patient_id + rule_id + rule_version`
 
-A chave é calculada de forma estável pelo Backend e protegida por unicidade no banco. Estados ativos: `awaiting_human_review`, `acknowledged`, `under_review` e `confirmed`.
+A chave é calculada como SHA-256 binário da representação JSON canônica UTF-8 do array ordenado `[patient_id, rule_id, rule_version]` e protegida por unicidade no banco. Estados ativos: `awaiting_human_review`, `acknowledged`, `under_review` e `confirmed`.
 
 Quando uma nova avaliação da mesma regra/versão/paciente também satisfizer a condição enquanto o alerta estiver ativo:
 
@@ -318,7 +318,7 @@ Campos mínimos:
 
 - `id BIGINT UNSIGNED` — chave primária;
 - `patient_id`, `device_id`;
-- `category`, `priority`, `status`;
+- `category`, `priority`, `status`, `summary VARCHAR(255)`;
 - `rule_id`, `rule_version`, `rule_sha256`, `engine_version`;
 - `rule_snapshot_json` — definição imutável usada;
 - `active_dedup_key BINARY(32) NULL` — chave única para episódio ativo; NULL após descarte/resolução;
@@ -340,6 +340,8 @@ Campos mínimos:
 - `value_path NULL`;
 - `created_at_utc`.
 
+As FKs devem usar comportamento restritivo para exclusão: evidência histórica não pode desaparecer por exclusão de alerta ou telemetria.
+
 Criar unicidade por `(alert_id, telemetry_record_id)` para impedir vínculo repetido e chaves estrangeiras para `alerts.id` e `telemetry_records.id`. Não copiar o JSON original para essa tabela.
 
 ### 8.3. `alert_history`
@@ -353,8 +355,8 @@ Campos mínimos:
 - `event_type` (por exemplo, `created`, `evidence_added`, `status_changed`);
 - `previous_status NULL`, `new_status NULL`;
 - `actor_type` (`system` ou `user`);
-- `actor_id NULL` para eventos do sistema; obrigatório para ações humanas;
-- `justification NULL`;
+- `actor_id VARCHAR(128) NULL` para eventos do sistema; obrigatório para ações humanas;
+- `justification TEXT NULL`;
 - `created_at_utc`.
 
 O Backend não oferece operação de edição/exclusão do histórico. A identidade do ator humano vem da camada de autenticação/autorização da Issue #25.
