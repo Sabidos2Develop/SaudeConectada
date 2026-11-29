@@ -9,9 +9,10 @@ Validar a leitura do histórico no MariaDB 11.4 em paralelo ao Backend, reaprove
 - [x] Revisão inicial da implementação e registro dos complementos solicitados na PR #40.
 - [x] Testes automatizados complementares publicados na PR #41.
 - [x] Integração por servidor HTTP/socket + cliente HTTP, além do teste in-process existente.
-- [x] Complementos executados e verificados na PR #41, HEAD `4b31d89dee228051d583e14f6a6f894735ae39d4`, pelo workflow #15 (sucesso); [ ] repetir/confirmar no SHA final após integração na `main`.
+- [x] Complementos executados e verificados pelo workflow MariaDB #15 no HEAD `4b31d89dee228051d583e14f6a6f894735ae39d4`.
+- [x] PR #41 integrada à `main` pelo merge commit `4cff172f3bc77d158875206ecd9ea50a05ecd22e`; a integração preservou o HEAD testado e não introduziu alterações no código ou nos testes.
 
-Os itens pendentes não são considerados aprovados. A evidência publicada do workflow #11 (MariaDB 11.4.14, 47/47 e integração GET) é positiva para o SHA reportado, mas não substitui os complementos abaixo.
+A matriz abaixo registra os cenários de histórico e regressão. As evidências de execução final estão consolidadas na seção de encerramento desta documentação e na Issue #32.
 
 ## Contrato fixado pela Issue #31
 
@@ -95,11 +96,21 @@ O relatório deve registrar SHA testado, versão exata do MariaDB, workflow, cas
 
 ## Execução complementar — 2026-11-29
 
-- PR de testes: [PR #41](https://github.com/Sabidos2Develop/SaudeConectada/pull/41), aberta e pronta para revisão, com base `main`; ainda não integrada.
+- PR de testes: [PR #41](https://github.com/Sabidos2Develop/SaudeConectada/pull/41), aprovada formalmente por `Sabidos2Develop` e integrada à `main`.
 - HEAD revisado: `4b31d89dee228051d583e14f6a6f894735ae39d4`.
 - GitHub Actions #15: [execução concluída com sucesso](https://github.com/Sabidos2Develop/SaudeConectada/actions/runs/46277929611), no mesmo SHA.
 - Ambiente validado: PHP 8.3.37 e MariaDB 11.4.14.
 - Passaram regressão HTTP/POST, validação PHP, migrations/idempotência, constraints e consultas MariaDB, rollback/reaplicação, persistência PDO e integração GET por servidor HTTP/socket.
 - Complementos exercitados: seis métricas com tipos/unidades; bordas inclusiva/exclusiva; paginação completa, timestamps empatados e página além da última; entradas maliciosas em `patient_id`, `metric`, `page` e `per_page`; tráfego GET por socket HTTP.
-- O parecer técnico de QA foi publicado na PR #41 como comentário, pois o autor da PR não pode registrar `APPROVED` formal nela. A aprovação formal requer um segundo revisor distinto do autor.
-- A Issue #32 permanece aberta até a integração da PR #41, a confirmação dos testes no estado final da `main` e a publicação do relatório consolidado de evidências.
+- A revisão formal `APPROVED` foi registrada por `Sabidos2Develop` (review ID `6103558784`), distinta do autor da PR.
+- Merge commit da PR #41: `4cff172f3bc77d158875206ecd9ea50a05ecd22e`.
+- O workflow #15 passou em todas as etapas no HEAD testado, incluindo MariaDB 11.4.14, PHP 8.3.37, persistência PDO e integração HTTP/socket.
+
+## Encerramento e conferência da integração — 2026-11-29
+
+- Estado integrado de `main`: `4cff172f3bc77d158875206ecd9ea50a05ecd22e`.
+- PR #41 mergeada: [link](https://github.com/Sabidos2Develop/SaudeConectada/pull/41).
+- Workflow de evidência: [MariaDB QA #15](https://github.com/Sabidos2Develop/SaudeConectada/actions/runs/46277929611), sucesso no HEAD `4b31d89dee228051d583e14f6a6f894735ae39d4`.
+- O merge preservou o HEAD aprovado como ancestral e não alterou os dois arquivos de código/teste da PR. A atualização desta matriz é documental e aciona novamente o workflow MariaDB para validar a árvore integrada de `main`.
+- Ambiente do workflow: PHP 8.3.37 e MariaDB 11.4.14.
+- Limitações: os dados são sintéticos; esta suíte não valida regras clínicas nem comportamento de IA. A autenticação/autorização por paciente e a preparação para exposição pública permanecem fora do escopo e devem seguir a Issue #25.
