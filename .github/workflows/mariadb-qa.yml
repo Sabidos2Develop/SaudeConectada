@@ -1,20 +1,37 @@
 name: MariaDB 11.4 - QA
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/mariadb-qa.yml"
+      - "docs/database/modelo-dados-mariadb-v1-proposta.md"
+      - "tests/database/mariadb_qa.py"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mariadb-qa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   database-validation:
+    name: Constraints, schema and query behavior
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     services:
       mariadb:
         image: mariadb:11.4
         env:
-          MARIADB_ROOT_PASSWORD: ${{ secrets.QA_DB_ROOT_PASSWORD }}
+          # Disposable CI-only credentials. Never reuse outside this job.
+          MARIADB_ROOT_PASSWORD: qa_root_password_only
           MARIADB_DATABASE: saude_conectada_qa
           MARIADB_USER: qa_user
-          MARIADB_PASSWORD: ${{ secrets.QA_DB_PASSWORD }}
+          MARIADB_PASSWORD: qa_password_only
         ports:
           - 3306:3306
         options: >-
@@ -23,15 +40,26 @@ jobs:
           --health-timeout=5s
           --health-retries=20
 
+    env:
+      MARIADB_HOST: 127.0.0.1
+      MARIADB_PORT: "3306"
+      MARIADB_DATABASE: saude_conectada_qa
+      MARIADB_USER: qa_user
+      MARIADB_PASSWORD: qa_password_only
+
     steps:
-      - name: Baixar repositório
+      - name: Checkout da PR
         uses: actions/checkout@v4
 
-      - name: Verificar versão MariaDB
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar cliente MariaDB para Python
         run: |
-          sudo apt-get update
-          sudo apt-get install -y mariadb-client
-          mariadb -h 127.0.0.1 -P 3306 \
-            -u qa_user \
-            -p"${{ secrets.QA_DB_PASSWORD }}" \
-            -e "SELECT VERSION();"
+          python -m pip install --disable-pip-version-check "PyMySQL==1.1.1"
+
+      - name: Executar testes reais no MariaDB 11.4
+        run: python tests/database/mariadb_qa.py
