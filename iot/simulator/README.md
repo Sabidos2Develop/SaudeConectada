@@ -59,6 +59,20 @@ A origem do simulador e a URL da API devem permanecer consistentes com a allowli
 
 Contrato de referência: [SC-TELEMETRY v1.0](../../docs/contracts/telemetry-v1.md).
 
+## Limite dos identificadores
+
+- `device_id` e `patient_id` devem conter de 1 a 128 caracteres Unicode (limite inclusivo).
+- O simulador valida os dois identificadores antes de montar e enviar qualquer payload. O `device_id` permanece fixo em `smartband-01`; `patient_id` é validado após remover espaços nas extremidades.
+- O campo `patient_id` exibe a contagem de caracteres Unicode e sinaliza quando o limite é excedido. O envio fica bloqueado localmente se o identificador estiver vazio ou ultrapassar 128 caracteres.
+- A contagem usa pontos de código Unicode (`Array.from(valor).length`) para não confundir caracteres suplementares com unidades UTF-16. Por esse motivo, a interface aplica a validação em JavaScript em vez de depender somente do atributo HTML `maxlength`.
+- A validação no navegador é apenas uma proteção de interface e não substitui a validação obrigatória no Backend. A regra de 128 caracteres está alinhada à proposta registrada na [PR #35](https://github.com/Sabidos2Develop/SaudeConectada/pull/35); enquanto a alteração do Backend não estiver integrada, não presumir que a API em `main` já aplique esse limite.
+
+### Teste manual de fronteira
+
+1. Informe em `patient_id` um valor com exatamente 128 pontos de código Unicode; o contador deve mostrar `128/128` e a validação local deve permitir montar o payload.
+2. Informe 129 pontos de código Unicode; a interface deve sinalizar o excesso, mostrar o payload como inválido e impedir a chamada HTTP.
+3. Repita usando caracteres suplementares (por exemplo, emoji) para confirmar que a contagem é por ponto de código, e não por unidade UTF-16.
+
 ## Leitura do log HTTP e diagnóstico
 
 - Quando a API responde com status HTTP 2xx, o log apresenta o status recebido e o corpo da resposta, se houver.
