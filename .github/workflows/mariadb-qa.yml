@@ -1,0 +1,37 @@
+name: MariaDB 11.4 - QA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  database-validation:
+    runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ${{ secrets.QA_DB_ROOT_PASSWORD }}
+          MARIADB_DATABASE: saude_conectada_qa
+          MARIADB_USER: qa_user
+          MARIADB_PASSWORD: ${{ secrets.QA_DB_PASSWORD }}
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Verificar versão MariaDB
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+          mariadb -h 127.0.0.1 -P 3306 \
+            -u qa_user \
+            -p"${{ secrets.QA_DB_PASSWORD }}" \
+            -e "SELECT VERSION();"
