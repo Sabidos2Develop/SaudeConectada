@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - backend/issue-31-telemetry-history
     paths:
       - ".github/workflows/mariadb-qa.yml"
       - "backend/**"
@@ -105,3 +106,17 @@ jobs:
           php tests/database/http-pdo-integration.php
           php tests/database/http-history-integration.php
           php backend/bin/migrate.php status
+
+      - name: Validar consulta por HTTP real via socket
+        run: |
+          php -S 127.0.0.1:8080 -t backend/public backend/public/index.php > /tmp/saude-api-http.log 2>&1 &
+          echo $! > /tmp/saude-api-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8080/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --silent --fail http://127.0.0.1:8080/health > /dev/null
+          php tests/database/http-history-socket-integration.php
+          kill "$(cat /tmp/saude-api-http.pid)"
