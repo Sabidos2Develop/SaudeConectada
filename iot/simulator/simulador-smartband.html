@@ -15,7 +15,7 @@
 <label for="metric">Sensor / métrica</label><select id="metric">
 <option value="spo2">Oxigenação (SpO2)</option><option value="heart_rate">Frequência cardíaca</option><option value="temperature">Temperatura</option><option value="blood_pressure">Pressão arterial</option><option value="fall_sensor">Sensor de queda</option><option value="panic_button">Botão de auxílio</option></select>
 <label for="value">Valor</label><input id="value" value="98">
-<label for="endpoint">Endpoint da API</label><input id="endpoint" type="url" value="http://localhost:8000/api/v1/telemetry">
+<label for="endpoint">Endpoint da API</label><input id="endpoint" type="url" value="http://127.0.0.1:8080/api/v1/telemetry">
 <label for="interval">Intervalo da simulação</label><select id="interval"><option value="5000">5 segundos</option><option value="10000">10 segundos</option><option value="30000">30 segundos</option></select>
 <p class="muted">Cada envio contém uma medição/evento. A pressão arterial é um único objeto com sistólica e diastólica.</p>
 <div class="row"><button class="success" id="send">Enviar leitura</button><button class="primary" id="toggle">Iniciar simulação</button></div>
