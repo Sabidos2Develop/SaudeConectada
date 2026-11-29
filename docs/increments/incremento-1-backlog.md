@@ -30,15 +30,15 @@
 
 ## Critérios de aceite do incremento
 
-- [ ] Simulador único gera payloads das seis métricas conforme v1.0.
-- [ ] Identificador da SmartBand permanece constante.
-- [ ] Pressão arterial é enviada em uma única requisição como objeto com sistólica e diastólica.
-- [ ] Simulador envia HTTP POST direto à API, sem broker.
-- [ ] API PHP 8 recebe e valida os dados no servidor.
-- [ ] Mensagens inválidas são rejeitadas.
-- [ ] Falhas de rede, timeout e respostas HTTP são identificáveis.
-- [ ] Testes válidos, inválidos e de integração são executados e evidenciados.
-- [ ] QA revisa resultados e limitações.
+- [x] Simulador único gera payloads das seis métricas conforme v1.0.
+- [x] Identificador da SmartBand permanece constante.
+- [x] Pressão arterial é enviada em uma única requisição como objeto com sistólica e diastólica.
+- [x] Simulador envia HTTP POST direto à API, sem broker.
+- [x] API PHP 8 recebe e valida os dados no servidor.
+- [x] Mensagens inválidas são rejeitadas.
+- [x] Falhas de rede, timeout e respostas HTTP são identificáveis no simulador e nos testes de integração.
+- [x] Testes válidos, inválidos e de integração são executados e evidenciados.
+- [x] QA revisa resultados e limitações.
 
 ## Fora do escopo
 
@@ -49,11 +49,15 @@
 
 ## Pendências
 
-- Autenticação/credenciais do dispositivo.
-- HTTPS no ambiente publicado.
-- Timeout, retentativas e idempotência.
-- CORS e limites operacionais.
-- Contrato definitivo de erros/status HTTP.
-- Implementação e teste integrado da API.
+- Autenticação/autorização do dispositivo, credenciais, HTTPS publicado, timeout, retentativas, idempotência e limites operacionais antes de exposição externa — Issue #25.
+- CORS local e preflight: implementados e validados (PR #20; Issues #8 e #19).
+- Contrato de erros/status HTTP: implementado e documentado em `docs/api/telemetry-http-api-v1.md`.
+- Implementação do endpoint e integração ponta a ponta: concluídas (Issue #5, PR #17 e Issue #8).
 
-A formalização do contrato e do simulador não significa que o endpoint PHP ou a persistência estejam implementados.
+## Resultado do Incremento 1
+
+**Concluído para execução local/controlada.** Em 28/11/2026, o simulador SmartBand executou requisições reais para a API PHP 8; as seis métricas foram inspecionadas, respostas HTTP `202 Accepted` foram observadas e cenários negativos, CORS/preflight e falhas foram validados. A API declara `persisted: false`, conforme esperado: persistência MariaDB permanece no Incremento 2.
+
+Issues principais concluídas: #4, #5, #6, #7, #8, #18 e #19. O protocolo e o escopo de segurança local estão registrados na Issue #2. Os controles necessários antes de exposição externa permanecem obrigatórios e estão rastreados na Issue #25.
+
+**Limite de liberação:** a conclusão deste incremento não autoriza expor a API publicamente. Autenticação/autorização, HTTPS e os controles operacionais da Issue #25 devem ser concluídos antes disso.
