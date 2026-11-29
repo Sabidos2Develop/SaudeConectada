@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use SaudeConectada\\Backend\\Database\\PdoConnectionFactory;
-use SaudeConectada\\Backend\\Persistence\\Telemetry\\PdoTelemetryRepository;
+use SaudeConectada\Backend\Database\PdoConnectionFactory;
+use SaudeConectada\Backend\Persistence\Telemetry\PdoTelemetryRepository;
 
 require dirname(__DIR__, 2) . '/backend/vendor/autoload.php';
 
@@ -31,7 +31,7 @@ function historyHttpGet(string $url): array
         throw new RuntimeException('A requisição HTTP pelo socket falhou.');
     }
 
-    preg_match('/^HTTP\\/\\S+\\s+(\\d{3})/', $headers[0] ?? '', $matches);
+    preg_match('/^HTTP\/\S+\s+(\d{3})/', $headers[0] ?? '', $matches);
     $status = isset($matches[1]) ? (int) $matches[1] : 0;
     $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
     if (!is_array($decoded)) {
@@ -60,7 +60,7 @@ $insert = static function (
     string $valueJson,
     ?string $unit,
     string $measuredAt
-) use ($repository, $deviceId, $receivedAt, &$idsByPatient): string {
+) use ($repository, $deviceId, $receivedAt): string {
     $id = $repository->persist([
         'schema_version' => '1.0',
         'device_id' => $deviceId,
@@ -71,7 +71,6 @@ $insert = static function (
         'measured_at_utc' => $measuredAt,
         'received_at_utc' => $receivedAt,
     ]);
-    $idsByPatient[$patient][] = $id;
     return $id;
 };
 
