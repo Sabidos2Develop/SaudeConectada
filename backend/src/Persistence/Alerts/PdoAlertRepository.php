@@ -578,14 +578,15 @@ final class PdoAlertRepository
             $update = $this->pdo->prepare(
                 'UPDATE alerts
                  SET status = :status,
-                     active_dedup_key = CASE WHEN :terminal = 1 THEN NULL ELSE active_dedup_key END,
-                     closed_at_utc = CASE WHEN :terminal = 1 THEN UTC_TIMESTAMP(6) ELSE NULL END,
+                     active_dedup_key = CASE WHEN :terminal_key = 1 THEN NULL ELSE active_dedup_key END,
+                     closed_at_utc = CASE WHEN :terminal_close = 1 THEN UTC_TIMESTAMP(6) ELSE NULL END,
                      updated_at_utc = UTC_TIMESTAMP(6)
                  WHERE id = CAST(:id AS UNSIGNED)'
             );
             $update->execute([
                 'status' => $targetStatus,
-                'terminal' => $terminal ? 1 : 0,
+                'terminal_key' => $terminal ? 1 : 0,
+                'terminal_close' => $terminal ? 1 : 0,
                 'id' => $alertId,
             ]);
             $this->insertHistory(

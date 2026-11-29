@@ -37,6 +37,9 @@ final class DeterministicRuleEvaluator
 
         $validRows = [];
         foreach ($windowRows as $row) {
+            if ($rule['lookback_seconds'] === 0 && (string) ($row['id'] ?? '') !== $anchorId) {
+                continue;
+            }
             $this->validateMeasurement($row, $rule);
             if ((string) $row['patient_id'] !== (string) $anchor['patient_id']
                 || (string) $row['metric'] !== (string) $rule['metric']) {
