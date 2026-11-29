@@ -49,6 +49,11 @@ $validPayloads = [
     ],
 ];
 
+$unicodeDeviceAtLimit = $validPayloads[0];
+$unicodeDeviceAtLimit['device_id'] = str_repeat('á', 128);
+$unicodePatientAtLimit = $validPayloads[0];
+$unicodePatientAtLimit['patient_id'] = str_repeat('ç', 128);
+
 $validPayloads[] = $unicodeDeviceAtLimit;
 $validPayloads[] = $unicodePatientAtLimit;
 
@@ -100,11 +105,6 @@ $invalidCases[] = [$longDevice, 'too_long', 'Identificador com 129 caracteres de
 $longPatient = $validPayloads[0];
 $longPatient['patient_id'] = str_repeat('p', 129);
 $invalidCases[] = [$longPatient, 'too_long', 'Identificador de paciente com 129 caracteres deve ser rejeitado.'];
-
-$unicodeDeviceAtLimit = $validPayloads[0];
-$unicodeDeviceAtLimit['device_id'] = str_repeat('á', 128);
-$unicodePatientAtLimit = $validPayloads[0];
-$unicodePatientAtLimit['patient_id'] = str_repeat('ç', 128);
 
 $unknownMetric = $validPayloads[0];
 $unknownMetric['metric'] = 'blood_glucose';
