@@ -127,6 +127,36 @@ php tests/database/migrations-smoke.php
 
 O workflow independente usa credenciais efêmeras de CI e não acessa o volume persistente de desenvolvimento.
 
+## Incremento 3 — alertas determinísticos
+
+O Incremento 3 implementa o contrato SC-ALERTS v1.0 no Backend PHP, sem serviço Python, fila ou worker residente. O processo é separado do POST de telemetria e usa a tabela `telemetry_records` como fonte canônica.
+
+### Regras
+
+As regras são arquivos JSON versionados em `config/alert-rules/`, um por `rule_id + version`. O loader valida contrato, tipos, operadores, unidades, aprovação e habilitação; o motor registra o SHA-256 do arquivo e usa a versão `1.0.0` do avaliador. Regras `demo_only` somente podem ser carregadas quando `SAUDE_CONECTADA_APP_ENV=development` ou `test`. Os seis arquivos inicialmente incluídos são **exemplos sintéticos para teste**, não parâmetros clínicos, orientação médica ou limites validados.
+
+### Migration e execução em lote
+
+Depois de aplicar as migrations:
+
+```bash
+php backend/bin/migrate.php status
+php backend/bin/migrate.php up
+php backend/bin/process-alerts.php run --batch-size=100
+```
+
+O comando aceita lotes de 1 a 500 registros (padrão 100), usa lock consultivo MariaDB e cursores por regra/versão. Na primeira ativação de cada regra, o cursor é inicializado no maior ID de telemetria já persistido; portanto, não há backfill histórico implícito. Para testar regras demo em desenvolvimento, mantenha `SAUDE_CONECTADA_APP_ENV=development` no `.env` da raiz e envie novas telemetrias após a inicialização dos cursores.
+
+Alertas, vínculos de evidência, histórico do sistema e cursores são persistidos na mesma transação por lote. Evidências apontam para `telemetry_records.id`; o payload original não é duplicado. Reexecuções não reprocessam IDs já confirmados e um episódio ativo é deduplicado por paciente/regra/versão.
+
+### API e revisão humana
+
+- `GET /api/v1/alerts?patient_id=...&from=...&to=...`: listagem paginada, filtros opcionais `status` e `priority`.
+- `GET /api/v1/alerts/detail?alert_id=...`: detalhe, snapshot da regra, evidências e histórico.
+- `POST /api/v1/alerts/review`: recebe `alert_id`, `target_status`, `justification` e `notes` opcionais.
+
+A API injeta `AlertAccessContextInterface` e exige identidade autenticada + permissão server-side por paciente. O contexto padrão é `AnonymousAlertAccessContext`, que nega acesso; até a integração real com a Issue #25, as rotas não oferecem bypass anônimo. Os testes podem injetar doubles de autorização somente em ambiente de teste. Transições seguem SC-ALERTS v1.0 e registram ator/justificativa/histórico na mesma transação.
+
 ## Segurança e limites
 
 - O banco deve permanecer em ambiente local/controlado.
@@ -135,4 +165,5 @@ O workflow independente usa credenciais efêmeras de CI e não acessa o volume p
 - Não embutir segredo no simulador.
 - Não usar dados pessoais reais.
 - Não aplicar limites clínicos, diagnósticos ou decisões automáticas.
-- Não foi implementado nesta entrega o endpoint de consulta histórica da Issue #31.
+- A consulta histórica de telemetria está disponível em `GET /api/v1/telemetry`; sua autorização por paciente e os controles de publicação continuam vinculados à Issue #25.
+- A API de alertas permanece restrita a ambiente local/controlado enquanto o mecanismo de autenticação/autorização da Issue #25 não estiver integrado.

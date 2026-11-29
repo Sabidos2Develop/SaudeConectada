@@ -28,6 +28,31 @@ $pdo = PdoConnectionFactory::fromEnvironment();
 $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
 alertDatabaseExpect(str_starts_with($version, '11.4.'), 'Esperado MariaDB 11.4.x; recebido: ' . $version);
 
+if (in_array('--expect-alerts-rolled-back', $argv, true)) {
+    $expectedAbsent = ['alerts', 'alert_evidence', 'alert_history', 'alert_rule_cursors'];
+    foreach ($expectedAbsent as $table) {
+        $statement = $pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name = :table_name'
+        );
+        $statement->execute(['table_name' => $table]);
+        alertDatabaseExpect((int) $statement->fetchColumn() === 0, 'Rollback 0002 deveria remover ' . $table . '.');
+    }
+    $telemetryExists = (int) $pdo->query(
+        "SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = 'telemetry_records'"
+    )->fetchColumn();
+    $migrationCount = (int) $pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
+    alertDatabaseExpect($telemetryExists === 1, 'Rollback 0002 não deve remover telemetry_records.');
+    alertDatabaseExpect($migrationCount === 1, 'Depois do rollback 0002, somente a migration 0001 deve permanecer aplicada.');
+    $versionOne = $pdo->query(
+        "SELECT version FROM schema_migrations WHERE version = '0001_create_telemetry_records'"
+    )->fetchColumn();
+    alertDatabaseExpect($versionOne === '0001_create_telemetry_records', 'Ledger deve reter a migration 0001.');
+    echo "OK: rollback 0002 removeu somente estruturas de alertas e preservou telemetria/MariaDB {$version}.\\n";
+    exit(0);
+}
+
 $ruleId = 'TEST_ALERT_BATCH_001';
 $patientId = 'qa-alert-patient-' . bin2hex(random_bytes(5));
 $deviceId = 'qa-alert-device-' . bin2hex(random_bytes(5));
@@ -119,7 +144,7 @@ try {
     $alerts->reviewAlert($alertId, 'dismissed', 'qa-user-01', 'Descartado no cenário sintético.', 'Sem interpretação clínica.');
     $dismissed = $alerts->findAlertDetail($alertId);
     alertDatabaseExpect($dismissed['status'] === 'dismissed' && $dismissed['closed_at'] !== null, 'Descarte deve encerrar o episódio e liberar sua chave ativa.');
-    alertDatabaseExpect(count($dismissed['history']) === 4, 'Histórico deve preservar criação e as três transições.');
+    alertDatabaseExpect(count($dismissed['history']) === 5, 'Histórico deve preservar criação, inclusão de novas evidências e as três transições.');
 
     $newTime = $now->modify('+2 seconds');
     $createdIds[] = $telemetry->persist([

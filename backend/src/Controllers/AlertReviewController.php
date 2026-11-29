@@ -34,13 +34,14 @@ final class AlertReviewController
         }
 
         try {
-            $body = json_decode($request->body(), true, 512, JSON_THROW_ON_ERROR);
+            $decoded = json_decode($request->body(), false, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return $this->invalid('Corpo JSON inválido.');
         }
-        if (!is_array($body) || array_is_list($body)) {
+        if (!$decoded instanceof \\stdClass) {
             return $this->invalid('O corpo deve ser um objeto JSON.');
         }
+        $body = get_object_vars($decoded);
         foreach (array_keys($body) as $field) {
             if (!in_array($field, self::FIELDS, true)) {
                 return $this->invalid('Campo não reconhecido no corpo da revisão.');
