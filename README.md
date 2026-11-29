@@ -26,6 +26,7 @@ No Incremento 1, um único simulador reúne as medições dos diferentes sensore
 - [Índice da documentação](docs/README.md)
 - [Estrutura inicial do repositório](docs/architecture/estrutura-inicial.md)
 - [Contrato interno de telemetria v1.0](docs/contracts/telemetry-v1.md)
+- [API HTTP de recebimento de telemetria](docs/api/telemetry-http-api-v1.md)
 - [Contratos internos](docs/contracts/README.md)
 - [Backlog do Incremento 1](docs/increments/incremento-1-backlog.md)
 - [Registro de decisões técnicas](docs/decisions/README.md)
@@ -55,5 +56,8 @@ No Incremento 1, um único simulador reúne as medições dos diferentes sensore
 - Submeter decisões relevantes à aprovação humana.
 
 ## Estado do desenvolvimento
+
+- **Incremento 1 — Comunicação e recebimento de telemetria:** concluído para execução local/controlada. O simulador e a API foram integrados e validados; a API ainda não persiste dados (`persisted: false`).
+- **Segurança antes de exposição externa:** autenticação/autorização, HTTPS e controles operacionais continuam obrigatórios e estão rastreados na [Issue #25](https://github.com/Sabidos2Develop/SaudeConectada/issues/25).
 
 Consulte as [Issues do repositório](https://github.com/Sabidos2Develop/SaudeConectada/issues) para acompanhar tarefas, dependências e andamento.

@@ -2,7 +2,7 @@
 
 - **Identificador:** SC-TELEMETRY
 - **Versão:** 1.0
-- **Status:** proposta técnica formalizada para revisão/aprovação da equipe
+- **Status:** aprovado pelo responsável do projeto (DEC-001); compatibilidade validada na integração local das Issues #7 e #8
 - **Escopo:** Incremento 1 — comunicação e recebimento; persistência definitiva permanece no Incremento 2.
 
 ## 1. Premissas confirmadas
@@ -25,7 +25,7 @@
 | Transporte | HTTP no desenvolvimento local; HTTPS obrigatório quando exposto fora de ambiente local controlado |
 | Intermediário | Nenhum |
 
-O endpoint é uma proposta de rota para o Incremento 1. A implementação deve confirmá-la e documentar a URL base efetiva.
+O endpoint foi implementado e validado no Incremento 1: `POST /api/v1/telemetry`. A URL base depende do ambiente; na demonstração local é `http://127.0.0.1:8080`.
 
 ## 3. Envelope da mensagem
 
@@ -174,13 +174,13 @@ Proposta inicial para o endpoint de recebimento (sem afirmar persistência no In
 - `422 Unprocessable Content`: JSON válido, mas campos/tipos/valores incompatíveis com o contrato.
 - `500 Internal Server Error`: falha inesperada, sem expor stack trace ou segredos.
 
-O formato padronizado do corpo de erro e o mapeamento aplicado de status HTTP estão documentados em [API HTTP — recebimento de telemetria v1](../api/telemetry-http-api-v1.md). Na implementação da Issue #5, `202 Accepted` confirma recebimento e validação estrutural, mas não persistência nem enfileiramento; a resposta informa `persisted: false` e inclui `received_at`, gerado pelo servidor em UTC. O formato e os limites de segurança continuam sujeitos à revisão da equipe nesta entrega.
+O formato padronizado do corpo de erro e o mapeamento aplicado de status HTTP estão documentados em [API HTTP — recebimento de telemetria v1](../api/telemetry-http-api-v1.md). Na implementação da Issue #5, `202 Accepted` confirma recebimento e validação estrutural, mas não persistência nem enfileiramento; a resposta informa `persisted: false` e inclui `received_at`, gerado pelo servidor em UTC. O mapeamento efetivamente implementado e seus limites estão registrados em `docs/api/telemetry-http-api-v1.md`; a integração local foi exercitada na Issue #8.
 
 ## 8. Segurança, operação e pendências
 
 **Diretrizes confirmadas:** comunicação direta HTTP/JSON, sem broker, validação no backend.
 
-**Ainda pendente de decisão/implementação:** autenticação do dispositivo, gestão de credenciais, HTTPS no ambiente publicado, timeout, retentativas, idempotência, limites de tamanho/frequência, política para timestamps futuros/antigos e persistência do instante de recebimento. O formato de resposta HTTP da primeira implementação está documentado em `docs/api/telemetry-http-api-v1.md` e aguarda revisão junto com a Issue #5.
+**Fora do escopo da demonstração local do Incremento 1 e obrigatório antes de exposição externa:** autenticação/autorização do dispositivo, gestão de credenciais, HTTPS publicado, timeout, retentativas, idempotência, limites de tamanho/frequência e política para timestamps futuros/antigos. Esses itens estão rastreados na Issue #25. O endpoint e o contrato de respostas HTTP estão implementados e documentados em `docs/api/telemetry-http-api-v1.md`.
 
 Não embutir segredo no HTML/JavaScript: qualquer credencial colocada no navegador pode ser inspecionada. O identificador `device_id` identifica a origem lógica, mas não substitui autenticação.
 

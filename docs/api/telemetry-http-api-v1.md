@@ -148,5 +148,5 @@ Uma mensagem conforme o contrato deve retornar HTTP 202, com `persisted: false`.
 - A API não conecta ao MariaDB nem persiste a telemetria ou `received_at` no Incremento 1.
 - Não há fila ou broker intermediário.
 - Não há limites clínicos, diagnósticos ou regras de alerta.
-- Timeout, retentativas, idempotência e limites de corpo/frequência permanecem pendentes de decisão/implementação. A configuração CORS local e o preflight estão descritos acima; o teste ponta a ponta no navegador continua pendente da integração com o simulador.
+- Timeout, retentativas, idempotência, limites de corpo/frequência e autenticação/autorização do dispositivo permanecem pendentes antes de qualquer exposição externa e estão rastreados na Issue #25. A configuração CORS local e o preflight foram implementados e o teste ponta a ponta no navegador foi concluído, conforme evidências das Issues #8 e #19 e das PRs #20 e #21.
 - O corpo da requisição não é escrito nos logs. Erros inesperados são tratados pelo ponto de entrada HTTP sem expor stack trace ou segredos.
