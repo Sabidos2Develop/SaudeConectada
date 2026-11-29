@@ -8,7 +8,12 @@ use InvalidArgumentException;
 
 final class CorsPolicy
 {
-    private const TELEMETRY_PATH = '/api/v1/telemetry';
+    private const CORS_PATHS = [
+        '/api/v1/telemetry',
+        '/api/v1/alerts',
+        '/api/v1/alerts/detail',
+        '/api/v1/alerts/review',
+    ];
 
     /** @var list<string> */
     private const DEFAULT_ALLOWED_ORIGINS = [
@@ -70,7 +75,7 @@ final class CorsPolicy
      */
     public function handle(Request $request, callable $next): Response
     {
-        if ($request->path() !== self::TELEMETRY_PATH) {
+        if (!in_array($request->path(), self::CORS_PATHS, true)) {
             return $next($request);
         }
 
@@ -130,7 +135,7 @@ final class CorsPolicy
             return Response::json([
                 'error' => [
                     'code' => 'cors_method_not_allowed',
-                    'message' => 'O método solicitado não é permitido para a rota de telemetria.',
+                    'message' => 'O método solicitado não é permitido para a rota solicitada.',
                 ],
             ], 405, [
                 'Allow' => implode(', ', self::ROUTE_METHODS),

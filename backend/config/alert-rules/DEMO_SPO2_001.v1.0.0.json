@@ -1,0 +1,24 @@
+{
+  "contract": "SC-ALERTS",
+  "schema_version": "1.0",
+  "rule": {
+    "rule_id": "DEMO_SPO2_001",
+    "version": "1.0.0",
+    "name": "Demonstração de SpO2",
+    "description": "Condição sintética de comparação numérica",
+    "metric": "spo2",
+    "value_path": null,
+    "operator": "lt",
+    "threshold": 95,
+    "unit": "%",
+    "min_occurrences": 2,
+    "lookback_seconds": 300,
+    "priority": "review",
+    "approval_status": "approved",
+    "enabled": true,
+    "demo_only": true,
+    "approved_by": "SaudeConectada-Engineering",
+    "approved_at_utc": "2026-11-29T00:00:00Z",
+    "approval_reference": "DEC-003 / SC-ALERTS v1.0 — regra exclusivamente demonstrativa"
+  }
+}

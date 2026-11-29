@@ -94,17 +94,21 @@ jobs:
           python -m pip install --disable-pip-version-check "PyMySQL==1.1.1"
           python tests/database/mariadb_qa.py
 
-      - name: Executar rollback compensatório em banco descartável
+      - name: Executar rollbacks compensatórios em banco descartável
         run: |
+          php backend/bin/migrate.php rollback --confirm
+          php tests/database/alerts-mariadb-integration.php --expect-alerts-rolled-back
           php backend/bin/migrate.php rollback --confirm
           php tests/database/migrations-smoke.php --expect-rolled-back
 
-      - name: Reaplicar migration e validar persistência PDO
+      - name: Reaplicar migrations e validar persistência/alertas
         run: |
+          php backend/bin/migrate.php up
           php backend/bin/migrate.php up
           php tests/database/migrations-smoke.php
           php tests/database/http-pdo-integration.php
           php tests/database/http-history-integration.php
+          php tests/database/alerts-mariadb-integration.php
           php backend/bin/migrate.php status
 
       - name: Validar consulta por HTTP real via socket
@@ -119,4 +123,5 @@ jobs:
           done
           curl --silent --fail http://127.0.0.1:8080/health > /dev/null
           php tests/database/http-history-socket-integration.php
+          php tests/database/alerts-http-socket-integration.php
           kill "$(cat /tmp/saude-api-http.pid)"

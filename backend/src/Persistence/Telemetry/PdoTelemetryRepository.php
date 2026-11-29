@@ -13,8 +13,13 @@ use Throwable;
 final class PdoTelemetryRepository implements TelemetryRepositoryInterface
 {
     /** @param Closure():PDO $connectionFactory */
-    public function __construct(private Closure $connectionFactory)
-    {
+    public function __construct(
+        private Closure $connectionFactory,
+        private int $writeLockTimeoutSeconds = 10
+    ) {
+        if ($this->writeLockTimeoutSeconds < 0 || $this->writeLockTimeoutSeconds > 60) {
+            throw new \InvalidArgumentException('O timeout do lock de telemetria deve estar entre 0 e 60 segundos.');
+        }
     }
 
     public function persist(array $record): string
@@ -31,9 +36,21 @@ final class PdoTelemetryRepository implements TelemetryRepositoryInterface
             );
         }
 
+        $writeLockAcquired = false;
         try {
-            $pdo->beginTransaction();
+            // The same advisory lock is used by the alert processor when capturing
+            // its committed high-water mark. It must cover INSERT through COMMIT.
+            $lock = $pdo->prepare('SELECT GET_LOCK(:lock_name, :timeout_seconds)');
+            $lock->execute([
+                'lock_name' => 'saude_conectada_telemetry_write',
+                'timeout_seconds' => $this->writeLockTimeoutSeconds,
+            ]);
+            if ((int) $lock->fetchColumn() !== 1) {
+                throw new \RuntimeException('Não foi possível obter o lock de gravação de telemetria.');
+            }
+            $writeLockAcquired = true;
 
+            $pdo->beginTransaction();
             $statement = $pdo->prepare(
                 'INSERT INTO telemetry_records (
                     schema_version,
@@ -80,6 +97,15 @@ final class PdoTelemetryRepository implements TelemetryRepositoryInterface
                 'A gravação da telemetria não foi confirmada.',
                 $exception
             );
+        } finally {
+            if ($writeLockAcquired) {
+                try {
+                    $release = $pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
+                    $release->execute(['lock_name' => 'saude_conectada_telemetry_write']);
+                } catch (Throwable) {
+                    // Closing the PDO connection also releases an advisory lock.
+                }
+            }
         }
     }
 

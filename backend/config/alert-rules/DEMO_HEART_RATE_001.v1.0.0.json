@@ -1,0 +1,24 @@
+{
+  "contract": "SC-ALERTS",
+  "schema_version": "1.0",
+  "rule": {
+    "rule_id": "DEMO_HEART_RATE_001",
+    "version": "1.0.0",
+    "name": "Demonstração de frequência cardíaca",
+    "description": "Condição sintética de comparação numérica",
+    "metric": "heart_rate",
+    "value_path": null,
+    "operator": "gt",
+    "threshold": 100,
+    "unit": "bpm",
+    "min_occurrences": 1,
+    "lookback_seconds": 0,
+    "priority": "informational",
+    "approval_status": "approved",
+    "enabled": true,
+    "demo_only": true,
+    "approved_by": "SaudeConectada-Engineering",
+    "approved_at_utc": "2026-11-29T00:00:00Z",
+    "approval_reference": "DEC-003 / SC-ALERTS v1.0 — regra exclusivamente demonstrativa"
+  }
+}

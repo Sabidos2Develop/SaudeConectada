@@ -24,12 +24,15 @@ function temporaryMigrationDirectory(string $source): string
         throw new RuntimeException('Não foi possível criar diretório temporário para teste de checksum.');
     }
 
-    foreach ([
-        '0001_create_telemetry_records.up.sql',
-        '0001_create_telemetry_records.down.sql',
-    ] as $filename) {
-        if (!copy($source . DIRECTORY_SEPARATOR . $filename, $temp . DIRECTORY_SEPARATOR . $filename)) {
-            throw new RuntimeException('Não foi possível copiar migration para teste de checksum.');
+    $migrationFiles = glob(rtrim($source, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . '*.sql');
+    if ($migrationFiles === false || $migrationFiles === []) {
+        throw new RuntimeException('Não foi possível localizar os arquivos de migration para teste de checksum.');
+    }
+
+    foreach ($migrationFiles as $sourcePath) {
+        $filename = basename($sourcePath);
+        if (!copy($sourcePath, $temp . DIRECTORY_SEPARATOR . $filename)) {
+            throw new RuntimeException('Não foi possível copiar migration para teste de checksum: ' . $filename);
         }
     }
 
@@ -38,8 +41,9 @@ function temporaryMigrationDirectory(string $source): string
 
 function removeTemporaryMigrationDirectory(string $directory): void
 {
-    @unlink($directory . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.up.sql');
-    @unlink($directory . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.down.sql');
+    foreach (glob(rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . '*.sql') ?: [] as $path) {
+        @unlink($path);
+    }
     @rmdir($directory);
 }
 
@@ -74,7 +78,13 @@ function verifyDownChecksumDriftIsRejected(PDO $pdo): void
     $temp = temporaryMigrationDirectory($source);
 
     try {
-        $downPath = $temp . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.down.sql';
+        $latestVersion = $pdo->query(
+            'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1'
+        )->fetchColumn();
+        databaseSmoke(is_string($latestVersion) && $latestVersion !== '', 'Ledger deveria possuir uma migration aplicada para testar checksum .down.sql.');
+
+        $downPath = $temp . DIRECTORY_SEPARATOR . $latestVersion . '.down.sql';
+        databaseSmoke(is_file($downPath), 'Diretório temporário deveria conter o rollback da migration mais recente.');
         file_put_contents(
             $downPath,
             file_get_contents($downPath) . "\n-- intentional rollback checksum drift test\n"
@@ -107,6 +117,20 @@ function verifyDownChecksumDriftIsRejected(PDO $pdo): void
             $tableCount === 1,
             'Rollback com checksum divergente não deveria executar DROP TABLE.'
         );
+
+        if ($latestVersion === '0002_create_alerts') {
+            foreach (['alerts', 'alert_evidence', 'alert_history', 'alert_rule_cursors'] as $tableName) {
+                $statement = $pdo->prepare(
+                    'SELECT COUNT(*) FROM information_schema.tables
+                     WHERE table_schema = DATABASE() AND table_name = :table_name'
+                );
+                $statement->execute(['table_name' => $tableName]);
+                databaseSmoke(
+                    (int) $statement->fetchColumn() === 1,
+                    'Rollback com checksum divergente não deveria remover ' . $tableName . '.'
+                );
+            }
+        }
     } finally {
         removeTemporaryMigrationDirectory($temp);
     }
