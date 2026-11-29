@@ -81,7 +81,7 @@ Na primeira versão, as regras serão arquivos JSON versionados no repositório,
 
 O carregamento será feito com recursos nativos do PHP. Não adicionar dependência YAML ou serviço externo apenas para ler regras.
 
-Cada arquivo representa um conjunto/release de regras e deverá conter o identificador do contrato, sua versão e a lista de regras. Cada regra possui identidade estável (`rule_id`) e versão própria (`version`).
+Cada arquivo representa exatamente uma definição de regra e deverá conter o identificador do contrato, a versão do schema e o objeto `rule`. O nome do arquivo segue o padrão `{rule_id}.v{version}.json`, por exemplo `DEMO_HEART_RATE_001.v1.0.0.json`. Cada combinação `rule_id + version` deve ser única. Essa organização permite calcular o SHA-256 sobre os bytes da definição individual, sem que a inclusão de outra regra altere o hash de uma regra já publicada.
 
 Regras publicadas não devem ser editadas no mesmo número de versão. Qualquer mudança de operador, métrica, unidade, limiar, janela, recorrência, prioridade ou comportamento exige nova versão. Versões antigas devem permanecer disponíveis para explicar alertas previamente gerados.
 
@@ -151,7 +151,7 @@ O operador e o `threshold` são numéricos e a unidade é `mmHg`. A seleção do
 - Quando `lookback_seconds = 0`, `min_occurrences` deve ser igual a 1. Quando houver mais correspondências que o mínimo, serão vinculadas como evidência as `min_occurrences` correspondências mais recentes do intervalo, ordenadas cronologicamente no retorno. O alerta também registra a quantidade total encontrada.
 - A janela é calculada sobre `measured_at_utc`, não sobre `received_at_utc`.
 
-Dados insuficientes, unidade incompatível, valor inválido ou contexto temporal incompleto não devem ser convertidos em condição atendida. A execução deverá registrar a falha/limitação operacional de forma segura e permitir identificar a regra e a medição envolvidas.
+Quando a quantidade de medições correspondentes for menor que `min_occurrences`, o resultado é simplesmente não acionado e o cursor pode avançar. Unidade incompatível, JSON armazenado inválido ou violação estrutural inesperada são falhas de processamento: não devem ser convertidas em condição atendida; o lote deve falhar, manter o cursor anterior e registrar com segurança o `rule_id` e o ID da medição, sem incluir payload.
 
 ## 4. Contrato do alerta
 
@@ -270,7 +270,7 @@ Existe no máximo um alerta ativo por combinação exata de:
 
 `patient_id + rule_id + rule_version`
 
-A chave é calculada como SHA-256 binário da representação JSON canônica UTF-8 do array ordenado `[patient_id, rule_id, rule_version]` e protegida por unicidade no banco. Estados ativos: `awaiting_human_review`, `acknowledged`, `under_review` e `confirmed`.
+A chave é calculada como SHA-256 binário da representação JSON canônica UTF-8 do array ordenado `[patient_id, rule_id, rule_version]`, serializado pelo PHP sem espaços e com Unicode preservado (`JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES`), e protegida por unicidade no banco. Estados ativos: `awaiting_human_review`, `acknowledged`, `under_review` e `confirmed`.
 
 Quando uma nova avaliação da mesma regra/versão/paciente também satisfizer a condição enquanto o alerta estiver ativo:
 
@@ -359,7 +359,7 @@ Campos mínimos:
 - `justification TEXT NULL`;
 - `created_at_utc`.
 
-O Backend não oferece operação de edição/exclusão do histórico. A identidade do ator humano vem da camada de autenticação/autorização da Issue #25.
+O campo `alert_id` possui FK para `alerts.id` com exclusão restritiva. O Backend não oferece operação de edição/exclusão do histórico. A identidade do ator humano vem da camada de autenticação/autorização da Issue #25.
 
 ### 8.4. `alert_rule_cursors`
 
