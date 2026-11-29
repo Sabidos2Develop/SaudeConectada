@@ -134,6 +134,54 @@ try {
     );
     expectHistoryIntegration($metricBody['data'][0]['value'] === 98, 'Métrica numérica deve preservar tipo number.');
 
+    $explainPatient = $pdo->prepare(
+        'EXPLAIN SELECT id FROM telemetry_records
+         WHERE patient_id = :patient_id
+           AND measured_at_utc >= :from_utc
+           AND measured_at_utc < :to_utc
+         ORDER BY measured_at_utc DESC, id DESC
+         LIMIT 20'
+    );
+    $explainPatient->execute([
+        ':patient_id' => $patientId,
+        ':from_utc' => '2026-11-01 00:00:00.000000',
+        ':to_utc' => '2026-12-01 00:00:00.000000',
+    ]);
+    $patientPlan = $explainPatient->fetch(PDO::FETCH_ASSOC);
+    $patientPossibleKeys = array_map(
+        'trim',
+        explode(',', (string) ($patientPlan['possible_keys'] ?? ''))
+    );
+    expectHistoryIntegration(
+        in_array('idx_telemetry_patient_time_id', $patientPossibleKeys, true),
+        'EXPLAIN deve identificar o índice de paciente/período/id para a consulta sem métrica.'
+    );
+
+    $explainMetric = $pdo->prepare(
+        'EXPLAIN SELECT id FROM telemetry_records
+         WHERE patient_id = :patient_id
+           AND metric = :metric
+           AND measured_at_utc >= :from_utc
+           AND measured_at_utc < :to_utc
+         ORDER BY measured_at_utc DESC, id DESC
+         LIMIT 20'
+    );
+    $explainMetric->execute([
+        ':patient_id' => $patientId,
+        ':metric' => 'spo2',
+        ':from_utc' => '2026-11-01 00:00:00.000000',
+        ':to_utc' => '2026-12-01 00:00:00.000000',
+    ]);
+    $metricPlan = $explainMetric->fetch(PDO::FETCH_ASSOC);
+    $metricPossibleKeys = array_map(
+        'trim',
+        explode(',', (string) ($metricPlan['possible_keys'] ?? ''))
+    );
+    expectHistoryIntegration(
+        in_array('idx_telemetry_patient_metric_time_id', $metricPossibleKeys, true),
+        'EXPLAIN deve identificar o índice de paciente/métrica/período/id para a consulta filtrada por métrica.'
+    );
+
     $injectionParameters = $baseParameters;
     $injectionParameters['patient_id'] = "' OR 1=1 --";
     $injectionResponse = $application->handle($makeRequest($injectionParameters));
