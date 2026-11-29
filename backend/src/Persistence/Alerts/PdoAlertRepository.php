@@ -10,7 +10,7 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-final class PdoAlertRepository
+final class PdoAlertRepository implements AlertRepositoryInterface
 {
     private const PROCESSOR_LOCK = 'saude_conectada_alerts_processor';
 
