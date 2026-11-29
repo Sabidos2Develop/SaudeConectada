@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SaudeConectada\Backend\Alerts\Application\AlertBatchProcessor;
 use SaudeConectada\Backend\Alerts\Engine\DeterministicRuleEvaluator;
 use SaudeConectada\Backend\Alerts\Rules\AlertRuleLoader;
+use SaudeConectada\Backend\Alerts\Processing\AlertProcessingException;
 use SaudeConectada\Backend\Database\PdoConnectionFactory;
 use SaudeConectada\Backend\Persistence\Alerts\PdoAlertRepository;
 
@@ -51,6 +52,17 @@ try {
         echo $name . ': ' . $value . "\n";
     }
     exit(0);
+} catch (AlertProcessingException $exception) {
+    // IDs identify the failing item without leaking payload, PHI, credentials or driver text.
+    error_log(sprintf(
+        '[Saude Conectada Alerts] processing_failed rule_id=%s rule_version=%s telemetry_record_id=%s exception=%s',
+        $exception->ruleId,
+        $exception->ruleVersion,
+        $exception->telemetryRecordId ?? 'unavailable',
+        $exception->getPrevious()::class
+    ));
+    fwrite(STDERR, "Processamento interrompido; corrija o registro identificado e execute novamente para retomar o lote.\n");
+    exit(1);
 } catch (Throwable $exception) {
     // Do not log telemetry payloads, credentials, DSNs or driver messages.
     error_log(sprintf(

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace SaudeConectada\Backend\Alerts\Application;
 
 use SaudeConectada\Backend\Alerts\Engine\DeterministicRuleEvaluator;
+use SaudeConectada\Backend\Alerts\Processing\AlertProcessingException;
 use SaudeConectada\Backend\Persistence\Alerts\PdoAlertRepository;
+use SaudeConectada\Backend\Persistence\Alerts\InvalidPersistedTelemetryException;
+use Throwable;
 
 final class AlertBatchProcessor
 {
@@ -40,47 +43,83 @@ final class AlertBatchProcessor
 
         try {
             foreach ($rules as $loadedRule) {
+                $ruleId = (string) $loadedRule['rule']['rule_id'];
+                $ruleVersion = (string) $loadedRule['rule']['version'];
                 $cursor = $this->repository->initializeCursor($loadedRule);
+                $highWaterMark = $this->repository->captureTelemetryHighWaterMark();
+
                 while (true) {
-                    $batch = $this->repository->fetchTelemetryBatch(
-                        $loadedRule['rule']['metric'],
-                        $cursor,
-                        $batchSize
-                    );
+                    try {
+                        $batch = $this->repository->fetchTelemetryBatch(
+                            $loadedRule['rule']['metric'],
+                            $cursor,
+                            $highWaterMark,
+                            $batchSize
+                        );
+                    } catch (InvalidPersistedTelemetryException $exception) {
+                        throw new AlertProcessingException(
+                            $ruleId,
+                            $ruleVersion,
+                            $exception->telemetryRecordId,
+                            $exception
+                        );
+                    }
+
                     if ($batch === []) {
                         break;
                     }
 
                     $evaluations = [];
                     foreach ($batch as $anchor) {
-                        $window = $this->repository->fetchWindowForAnchor(
-                            $anchor,
-                            $loadedRule['rule']['lookback_seconds']
-                        );
-                        $evaluation = $this->evaluator->evaluate($loadedRule, $anchor, $window);
-                        $evaluations[] = $evaluation;
-                        $summary['read']++;
-                        $summary['evaluated']++;
-                        if (!$evaluation['triggered']) {
-                            $summary['not_triggered']++;
+                        $anchorId = (string) $anchor['id'];
+                        try {
+                            $window = $this->repository->fetchWindowForAnchor(
+                                $anchor,
+                                $loadedRule['rule']['lookback_seconds']
+                            );
+                            $evaluation = $this->evaluator->evaluate($loadedRule, $anchor, $window);
+                            $evaluations[] = $evaluation;
+                            $summary['read']++;
+                            $summary['evaluated']++;
+                            if (!$evaluation['triggered']) {
+                                $summary['not_triggered']++;
+                            }
+                        } catch (Throwable $exception) {
+                            $recordId = $exception instanceof InvalidPersistedTelemetryException
+                                ? $exception->telemetryRecordId
+                                : $anchorId;
+                            throw new AlertProcessingException(
+                                $ruleId,
+                                $ruleVersion,
+                                $recordId,
+                                $exception
+                            );
                         }
                     }
 
                     $lastId = (string) $batch[count($batch) - 1]['id'];
-                    $counts = $this->repository->commitBatch(
-                        $loadedRule,
-                        $cursor,
-                        $lastId,
-                        $evaluations
-                    );
+                    try {
+                        $counts = $this->repository->commitBatch(
+                            $loadedRule,
+                            $cursor,
+                            $lastId,
+                            $evaluations
+                        );
+                    } catch (AlertProcessingException $exception) {
+                        throw $exception;
+                    } catch (Throwable $exception) {
+                        throw new AlertProcessingException(
+                            $ruleId,
+                            $ruleVersion,
+                            $lastId,
+                            $exception
+                        );
+                    }
+
                     $summary['alerts_created'] += $counts['created'];
                     $summary['alerts_updated'] += $counts['updated'];
                     $summary['evidence_added'] += $counts['evidence_added'];
                     $cursor = $lastId;
-
-                    if (count($batch) < $batchSize) {
-                        break;
-                    }
                 }
             }
         } finally {
