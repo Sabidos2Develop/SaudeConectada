@@ -13,7 +13,7 @@ use Throwable;
 final class AlertBatchProcessor
 {
     public function __construct(
-        private PdoAlertRepository $repository,
+        private AlertBatchRepositoryInterface $repository,
         private DeterministicRuleEvaluator $evaluator
     ) {
     }
@@ -45,8 +45,31 @@ final class AlertBatchProcessor
             foreach ($rules as $loadedRule) {
                 $ruleId = (string) $loadedRule['rule']['rule_id'];
                 $ruleVersion = (string) $loadedRule['rule']['version'];
-                $cursor = $this->repository->initializeCursor($loadedRule);
-                $highWaterMark = $this->repository->captureTelemetryHighWaterMark();
+                try {
+                    $cursor = $this->repository->initializeCursor($loadedRule);
+                } catch (AlertProcessingException $exception) {
+                    throw $exception;
+                } catch (Throwable $exception) {
+                    throw new AlertProcessingException(
+                        $ruleId,
+                        $ruleVersion,
+                        null,
+                        $exception
+                    );
+                }
+
+                try {
+                    $highWaterMark = $this->repository->captureTelemetryHighWaterMark();
+                } catch (AlertProcessingException $exception) {
+                    throw $exception;
+                } catch (Throwable $exception) {
+                    throw new AlertProcessingException(
+                        $ruleId,
+                        $ruleVersion,
+                        null,
+                        $exception
+                    );
+                }
 
                 while (true) {
                     try {
@@ -61,6 +84,15 @@ final class AlertBatchProcessor
                             $ruleId,
                             $ruleVersion,
                             $exception->telemetryRecordId,
+                            $exception
+                        );
+                    } catch (AlertProcessingException $exception) {
+                        throw $exception;
+                    } catch (Throwable $exception) {
+                        throw new AlertProcessingException(
+                            $ruleId,
+                            $ruleVersion,
+                            null,
                             $exception
                         );
                     }
