@@ -6,6 +6,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 
 - [Estrutura inicial do repositório](architecture/estrutura-inicial.md)
 - [Backlog do Incremento 1 — Comunicação e coleta de dados](increments/incremento-1-backlog.md)
+- [Planejamento do Incremento 2 — Persistência e histórico](increments/incremento-2-backlog.md)
 - [Contrato interno de telemetria v1.0](contracts/telemetry-v1.md)
 - [API HTTP de recebimento de telemetria e CORS](api/telemetry-http-api-v1.md)
 - [Registro de decisões técnicas](decisions/README.md)
