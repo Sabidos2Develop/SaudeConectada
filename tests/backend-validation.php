@@ -146,6 +146,22 @@ $pressureMissingDiastolic = $validPayloads[3];
 $pressureMissingDiastolic['value'] = (object) ['systolic' => 120];
 $invalidCases[] = [$pressureMissingDiastolic, 'required', 'Pressão sem componente diastólico deve ser rejeitada.'];
 
+$pressureMissingSystolic = $validPayloads[3];
+$pressureMissingSystolic['value'] = (object) ['diastolic' => 80];
+$invalidCases[] = [$pressureMissingSystolic, 'required', 'Pressão sem componente sistólico deve ser rejeitada.'];
+
+$pressureWithExtraField = $validPayloads[3];
+$pressureWithExtraField['value'] = (object) ['systolic' => 120, 'diastolic' => 80, 'mean' => 93];
+$invalidCases[] = [$pressureWithExtraField, 'unknown_field', 'Pressão com propriedade extra deve ser rejeitada.'];
+
+$pressureWithBoolean = $validPayloads[3];
+$pressureWithBoolean['value'] = (object) ['systolic' => true, 'diastolic' => 80];
+$invalidCases[] = [$pressureWithBoolean, 'invalid_type', 'Componente booleano da pressão deve ser rejeitado.'];
+
+$pressureWithNull = $validPayloads[3];
+$pressureWithNull['value'] = (object) ['systolic' => 120, 'diastolic' => null];
+$invalidCases[] = [$pressureWithNull, 'invalid_type', 'Componente nulo da pressão deve ser rejeitado.'];
+
 $pressureWithNumericString = $validPayloads[3];
 $pressureWithNumericString['value'] = (object) ['systolic' => '120', 'diastolic' => 80];
 $invalidCases[] = [$pressureWithNumericString, 'invalid_type', 'Pressão com componente string deve ser rejeitada.'];
