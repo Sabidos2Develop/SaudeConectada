@@ -9,7 +9,7 @@ Validar a leitura do histórico no MariaDB 11.4 em paralelo ao Backend, reaprove
 - [x] Revisão inicial da implementação e registro dos complementos solicitados na PR #40.
 - [x] Testes automatizados complementares publicados na PR #41.
 - [x] Integração por servidor HTTP/socket + cliente HTTP, além do teste in-process existente.
-- [x] Execução complementar no SHA candidato da PR #40 aprovada no workflow #13; [ ] repetir/confirmar no SHA final integrado da `main`.
+- [x] Complementos executados e verificados na PR #41, HEAD `4b31d89dee228051d583e14f6a6f894735ae39d4`, pelo workflow #15 (sucesso); [ ] repetir/confirmar no SHA final após integração na `main`.
 
 Os itens pendentes não são considerados aprovados. A evidência publicada do workflow #11 (MariaDB 11.4.14, 47/47 e integração GET) é positiva para o SHA reportado, mas não substitui os complementos abaixo.
 
@@ -95,9 +95,11 @@ O relatório deve registrar SHA testado, versão exata do MariaDB, workflow, cas
 
 ## Execução complementar — 2026-11-29
 
-- PR de testes: https://github.com/Sabidos2Develop/SaudeConectada/pull/41 (Draft; base `backend/issue-31-telemetry-history`).
-- SHA candidato validado: `ad2df08506cba0b0a3f0ede227d79d4e2d83c27a`.
-- Workflow #13: https://github.com/Sabidos2Develop/SaudeConectada/actions/runs/46274131415 — **success**.
-- MariaDB 11.4; regressão POST existente, lint PHP, migrations, suite MariaDB, integração PDO/in-process e nova integração HTTP/socket concluídas com sucesso.
-- Complementos exercitados: seis métricas com tipos/unidades; bordas inclusiva/exclusiva e registros externos; paginação integral com empate de timestamps e página além da última; entradas maliciosas em patient_id/metric/page/per_page; tráfego GET pelo socket HTTP.
-- A Issue #32 permanece aberta. O relatório final e a aprovação QA independente dependem da repetição/confirmacão no SHA integrado final da `main`.
+- PR de testes: [PR #41](https://github.com/Sabidos2Develop/SaudeConectada/pull/41), aberta e pronta para revisão, com base `main`; ainda não integrada.
+- HEAD revisado: `4b31d89dee228051d583e14f6a6f894735ae39d4`.
+- GitHub Actions #15: [execução concluída com sucesso](https://github.com/Sabidos2Develop/SaudeConectada/actions/runs/46277929611), no mesmo SHA.
+- Ambiente validado: PHP 8.3.37 e MariaDB 11.4.14.
+- Passaram regressão HTTP/POST, validação PHP, migrations/idempotência, constraints e consultas MariaDB, rollback/reaplicação, persistência PDO e integração GET por servidor HTTP/socket.
+- Complementos exercitados: seis métricas com tipos/unidades; bordas inclusiva/exclusiva; paginação completa, timestamps empatados e página além da última; entradas maliciosas em `patient_id`, `metric`, `page` e `per_page`; tráfego GET por socket HTTP.
+- O parecer técnico de QA foi publicado na PR #41 como comentário, pois o autor da PR não pode registrar `APPROVED` formal nela. A aprovação formal requer um segundo revisor distinto do autor.
+- A Issue #32 permanece aberta até a integração da PR #41, a confirmação dos testes no estado final da `main` e a publicação do relatório consolidado de evidências.
