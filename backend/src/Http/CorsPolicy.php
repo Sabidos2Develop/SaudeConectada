@@ -17,10 +17,10 @@ final class CorsPolicy
     ];
 
     /** @var list<string> */
-    private const ALLOWED_METHODS = ['POST'];
+    private const ALLOWED_METHODS = ['GET', 'POST'];
 
     /** @var list<string> */
-    private const ROUTE_METHODS = ['POST', 'OPTIONS'];
+    private const ROUTE_METHODS = ['GET', 'POST', 'OPTIONS'];
 
     /** @var list<string> */
     private const ALLOWED_HEADERS = ['accept', 'content-type'];
@@ -126,11 +126,11 @@ final class CorsPolicy
             ], 400);
         }
 
-        if (strtoupper(trim($requestedMethod)) !== 'POST') {
+        if (!in_array(strtoupper(trim($requestedMethod)), self::ALLOWED_METHODS, true)) {
             return Response::json([
                 'error' => [
                     'code' => 'cors_method_not_allowed',
-                    'message' => 'O método solicitado não é permitido para telemetria.',
+                    'message' => 'O método solicitado não é permitido para a rota de telemetria.',
                 ],
             ], 405, [
                 'Allow' => implode(', ', self::ROUTE_METHODS),

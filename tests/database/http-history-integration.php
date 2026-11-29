@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Database\PdoConnectionFactory;
+use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Persistence\Telemetry\PdoTelemetryRepository;
+
+require dirname(__DIR__, 2) . '/backend/vendor/autoload.php';
+
+function expectHistoryIntegration(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$pdo = PdoConnectionFactory::fromEnvironment();
+$token = bin2hex(random_bytes(5));
+$deviceId = 'qa-history-' . $token;
+$patientId = 'qa-patient-' . $token;
+$otherPatientId = 'qa-other-' . $token;
+$repository = new PdoTelemetryRepository(
+    static fn (): PDO => PdoConnectionFactory::fromEnvironment()
+);
+$nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+$receivedAt = $nowUtc->format('Y-m-d H:i:s.u');
+$measuredAt = '2026-11-17 17:48:29.753000';
+$insertedIds = [];
+
+try {
+    $fixtures = [
+        [
+            'metric' => 'spo2',
+            'value_json' => '98',
+            'unit' => '%',
+            'patient_id' => $patientId,
+            'measured_at_utc' => $measuredAt,
+        ],
+        [
+            'metric' => 'blood_pressure',
+            'value_json' => '{"systolic":120,"diastolic":80}',
+            'unit' => 'mmHg',
+            'patient_id' => $patientId,
+            'measured_at_utc' => $measuredAt,
+        ],
+        [
+            'metric' => 'panic_button',
+            'value_json' => 'true',
+            'unit' => null,
+            'patient_id' => $patientId,
+            'measured_at_utc' => $measuredAt,
+        ],
+        [
+            'metric' => 'spo2',
+            'value_json' => '71',
+            'unit' => '%',
+            'patient_id' => $otherPatientId,
+            'measured_at_utc' => $measuredAt,
+        ],
+        [
+            'metric' => 'spo2',
+            'value_json' => '90',
+            'unit' => '%',
+            'patient_id' => $patientId,
+            'measured_at_utc' => '2026-12-01 00:00:00.000000',
+        ],
+    ];
+
+    foreach ($fixtures as $fixture) {
+        $insertedIds[] = $repository->persist([
+            'schema_version' => '1.0',
+            'device_id' => $deviceId,
+            'patient_id' => $fixture['patient_id'],
+            'metric' => $fixture['metric'],
+            'value_json' => $fixture['value_json'],
+            'unit' => $fixture['unit'],
+            'measured_at_utc' => $fixture['measured_at_utc'],
+            'received_at_utc' => $receivedAt,
+        ]);
+    }
+
+    $application = new Application(telemetryRepository: $repository);
+    $baseParameters = [
+        'patient_id' => $patientId,
+        'from' => '2026-11-01T00:00:00Z',
+        'to' => '2026-12-01T00:00:00Z',
+    ];
+    $makeRequest = static fn (array $parameters): Request => new Request(
+        'GET',
+        '/api/v1/telemetry?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986)
+    );
+
+    $firstPage = $application->handle($makeRequest($baseParameters + ['per_page' => 2]));
+    $firstBody = json_decode($firstPage->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration($firstPage->statusCode() === 200, 'Consulta real deve retornar HTTP 200.');
+    expectHistoryIntegration(
+        array_column($firstBody['data'], 'id') === [$insertedIds[2], $insertedIds[1]],
+        'Ordenação real deve desempatar timestamp por id DESC e manter IDs como strings.'
+    );
+    expectHistoryIntegration(
+        $firstBody['pagination'] === ['page' => 1, 'per_page' => 2, 'total' => 3, 'total_pages' => 2],
+        'COUNT e SELECT devem usar os mesmos filtros e o limite to deve ser exclusivo.'
+    );
+    expectHistoryIntegration($firstBody['data'][0]['value'] === true, 'Evento recuperado deve preservar booleano.');
+    expectHistoryIntegration(
+        $firstBody['data'][1]['value'] === ['systolic' => 120, 'diastolic' => 80],
+        'Pressão arterial recuperada deve permanecer objeto composto.'
+    );
+    expectHistoryIntegration(
+        $firstBody['data'][1]['measured_at'] === '2026-11-17T17:48:29.753000Z',
+        'Timestamp medido deve ser serializado em UTC com seis casas.'
+    );
+    expectHistoryIntegration(
+        $firstBody['data'][1]['received_at'] === $nowUtc->format('Y-m-d\TH:i:s.u\Z'),
+        'Timestamp de recebimento deve ser recuperado separadamente.'
+    );
+
+    $secondPageParameters = $baseParameters + ['page' => 2, 'per_page' => 2];
+    $secondPage = $application->handle($makeRequest($secondPageParameters));
+    $secondBody = json_decode($secondPage->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration(
+        array_column($secondBody['data'], 'id') === [$insertedIds[0]],
+        'Página seguinte deve recuperar o próximo registro sem repetir a página anterior.'
+    );
+
+    $metricParameters = $baseParameters + ['metric' => 'spo2'];
+    $metricResponse = $application->handle($makeRequest($metricParameters));
+    $metricBody = json_decode($metricResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration(
+        array_column($metricBody['data'], 'id') === [$insertedIds[0]],
+        'Filtro por métrica deve retornar somente os registros da métrica solicitada.'
+    );
+    expectHistoryIntegration($metricBody['data'][0]['value'] === 98, 'Métrica numérica deve preservar tipo number.');
+
+    $injectionParameters = $baseParameters;
+    $injectionParameters['patient_id'] = "' OR 1=1 --";
+    $injectionResponse = $application->handle($makeRequest($injectionParameters));
+    $injectionBody = json_decode($injectionResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration($injectionBody['data'] === [], 'Entrada semelhante a SQL injection deve ser tratada como valor literal.');
+
+    $otherPatientParameters = $baseParameters;
+    $otherPatientParameters['patient_id'] = $otherPatientId;
+    $otherPatientResponse = $application->handle($makeRequest($otherPatientParameters));
+    $otherPatientBody = json_decode($otherPatientResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration(
+        array_column($otherPatientBody['data'], 'id') === [$insertedIds[3]],
+        'A consulta deve retornar somente registros do paciente solicitado.'
+    );
+
+    $emptyParameters = $baseParameters;
+    $emptyParameters['patient_id'] = 'qa-no-record-' . $token;
+    $emptyResponse = $application->handle($makeRequest($emptyParameters));
+    $emptyBody = json_decode($emptyResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration($emptyResponse->statusCode() === 200, 'Histórico vazio deve retornar HTTP 200.');
+    expectHistoryIntegration(
+        $emptyBody['data'] === []
+            && $emptyBody['pagination']['total'] === 0
+            && $emptyBody['pagination']['total_pages'] === 0,
+        'Histórico vazio deve apresentar data e paginação vazias.'
+    );
+
+    echo "OK: HTTP GET -> Application -> PDO -> MariaDB; filtros, paginação, BIGINT, tipos JSON, intervalo e SQL parametrizado validados.\n";
+} finally {
+    $cleanup = $pdo->prepare(
+        'DELETE FROM telemetry_records WHERE device_id = :device_id'
+    );
+    $cleanup->execute([':device_id' => $deviceId]);
+}

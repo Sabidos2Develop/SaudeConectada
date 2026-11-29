@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
+
+require dirname(__DIR__) . '/backend/vendor/autoload.php';
+
+function expectHistory(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+final class HistoryTestRepository implements TelemetryRepositoryInterface
+{
+    /** @var list<array<string, mixed>> */
+    private array $records;
+
+    /** @var array<string, mixed>|null */
+    public ?array $lastQuery = null;
+
+    public int $calls = 0;
+
+    /** @param list<array<string, mixed>> $records */
+    public function __construct(array $records)
+    {
+        $this->records = $records;
+    }
+
+    public function persist(array $record): string
+    {
+        return '1';
+    }
+
+    public function findHistory(
+        string $patientId,
+        string $fromUtc,
+        string $toUtc,
+        ?string $metric,
+        int $limit,
+        int $offset
+    ): array {
+        $this->calls++;
+        $this->lastQuery = compact('patientId', 'fromUtc', 'toUtc', 'metric', 'limit', 'offset');
+
+        $from = str_replace(' ', 'T', $fromUtc) . 'Z';
+        $to = str_replace(' ', 'T', $toUtc) . 'Z';
+        $filtered = array_values(array_filter(
+            $this->records,
+            static fn (array $record): bool =>
+                $record['patient_id'] === $patientId
+                && $record['measured_at'] >= $from
+                && $record['measured_at'] < $to
+                && ($metric === null || $record['metric'] === $metric)
+        ));
+
+        usort($filtered, static function (array $left, array $right): int {
+            $timeOrder = strcmp($right['measured_at'], $left['measured_at']);
+            if ($timeOrder !== 0) {
+                return $timeOrder;
+            }
+
+            $leftId = (string) $left['id'];
+            $rightId = (string) $right['id'];
+            if (strlen($leftId) !== strlen($rightId)) {
+                return strlen($rightId) <=> strlen($leftId);
+            }
+
+            return strcmp($rightId, $leftId);
+        });
+
+        return [
+            'records' => array_slice($filtered, $offset, $limit),
+            'total' => count($filtered),
+        ];
+    }
+}
+
+/** @return array<string, mixed> */
+function historyRecord(
+    string $id,
+    string $patient,
+    string $metric,
+    mixed $value,
+    string $measuredAt
+): array {
+    return [
+        'id' => $id,
+        'schema_version' => '1.0',
+        'device_id' => 'smartband-01',
+        'patient_id' => $patient,
+        'metric' => $metric,
+        'value' => $value,
+        'unit' => match ($metric) {
+            'spo2' => '%',
+            'heart_rate' => 'bpm',
+            'temperature' => '°C',
+            'blood_pressure' => 'mmHg',
+            default => null,
+        },
+        'measured_at' => $measuredAt,
+        'received_at' => '2026-11-17T17:48:30.123456Z',
+    ];
+}
+
+$timestamp = '2026-11-17T17:48:29.753000Z';
+$repository = new HistoryTestRepository([
+    historyRecord('9007199254740993', 'pat-9921', 'spo2', 98, $timestamp),
+    historyRecord('9007199254740994', 'pat-9921', 'blood_pressure', (object) ['systolic' => 120, 'diastolic' => 80], $timestamp),
+    historyRecord('9007199254740992', 'pat-9921', 'fall_sensor', true, '2026-11-16T17:48:29.753000Z'),
+    historyRecord('9007199254740995', 'pat-other', 'spo2', 70, $timestamp),
+]);
+$application = new Application(telemetryRepository: $repository);
+$tests = 0;
+
+$query = 'patient_id=pat-9921&from=2026-11-01T03%3A00%3A00%2B03%3A00&to=2026-11-30T00%3A00%3A00Z&per_page=2';
+$response = $application->handle(new Request('GET', '/api/v1/telemetry?' . $query));
+$body = json_decode($response->body(), true, 512, JSON_THROW_ON_ERROR);
+expectHistory($response->statusCode() === 200, 'Consulta válida deve retornar HTTP 200.');
+expectHistory(array_column($body['data'], 'id') === ['9007199254740994', '9007199254740993'], 'Ordenação deve usar timestamp DESC e BIGINT id DESC sem perda de precisão.');
+expectHistory($body['data'][0]['value'] === ['systolic' => 120, 'diastolic' => 80], 'Pressão arterial deve continuar como objeto JSON.');
+expectHistory($body['data'][1]['value'] === 98, 'Valor numérico deve continuar numérico.');
+expectHistory($body['pagination'] === ['page' => 1, 'per_page' => 2, 'total' => 3, 'total_pages' => 2], 'Paginação deve incluir os valores solicitados e total correto.');
+expectHistory($repository->lastQuery['fromUtc'] === '2026-11-01 00:00:00.000000', 'from com offset deve ser normalizado para UTC.');
+expectHistory($repository->lastQuery['toUtc'] === '2026-11-30 00:00:00.000000', 'to deve ser normalizado para UTC.');
+$tests++;
+
+$pageTwo = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&page=2&per_page=2'
+));
+$pageTwoBody = json_decode($pageTwo->body(), true, 512, JSON_THROW_ON_ERROR);
+expectHistory(array_column($pageTwoBody['data'], 'id') === ['9007199254740992'], 'Página seguinte deve retornar o próximo registro sem repetição.');
+expectHistory($pageTwoBody['data'][0]['value'] === true, 'Evento deve preservar valor booleano.');
+$tests++;
+
+$metricFilter = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=spo2'
+));
+$metricBody = json_decode($metricFilter->body(), true, 512, JSON_THROW_ON_ERROR);
+expectHistory(array_column($metricBody['data'], 'metric') === ['spo2'], 'Filtro opcional de métrica deve ser aplicado.');
+expectHistory($metricBody['pagination']['per_page'] === 20, 'per_page padrão deve ser 20.');
+expectHistory($metricBody['pagination']['page'] === 1, 'page padrão deve ser 1.');
+$tests++;
+
+$empty = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=missing&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
+));
+$emptyBody = json_decode($empty->body(), true, 512, JSON_THROW_ON_ERROR);
+expectHistory($empty->statusCode() === 200, 'Consulta sem dados deve retornar HTTP 200.');
+expectHistory($emptyBody['data'] === [], 'Consulta sem dados deve retornar data vazia.');
+expectHistory($emptyBody['pagination']['total'] === 0 && $emptyBody['pagination']['total_pages'] === 0, 'Paginação vazia deve apresentar total e páginas iguais a zero.');
+$tests++;
+
+$invalidQueries = [
+    ['/api/v1/telemetry?patient_id=pat-9921', 'Parâmetros from e to obrigatórios.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00&to=2026-11-30T00%3A00%3A00Z', 'from exige timezone.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-02-30T00%3A00%3A00Z&to=2026-03-01T00%3A00%3A00Z', 'Data civil inválida deve ser rejeitada.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-30T00%3A00%3A00Z&to=2026-11-01T00%3A00%3A00Z', 'Intervalo invertido deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-01-01T00%3A00%3A00Z&to=2026-04-02T00%3A00%3A00Z', 'Intervalo superior a 90 dias deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=temperature%20OR%201%3D1', 'Métrica desconhecida deve ser rejeitada.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&page=0', 'page zero deve ser rejeitada.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&per_page=101', 'per_page acima de 100 deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&patient_id=pat-other&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z', 'Parâmetro repetido deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&unexpected=1', 'Parâmetro desconhecido deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&page=999999999999999999999', 'Overflow de inteiro deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&bad=%ZZ', 'Percent-encoding malformado deve ser rejeitado.'],
+];
+$beforeInvalid = $repository->calls;
+foreach ($invalidQueries as [$uri, $message]) {
+    $invalid = $application->handle(new Request('GET', $uri));
+    $invalidBody = json_decode($invalid->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistory($invalid->statusCode() === 400, $message);
+    expectHistory(($invalidBody['error']['code'] ?? null) === 'invalid_query_parameters', 'Erro de query deve usar envelope padronizado.');
+}
+expectHistory($repository->calls === $beforeInvalid, 'Consultas inválidas não podem acessar o repository.');
+$tests += count($invalidQueries);
+
+$patientTooLong = str_repeat('p', 129);
+$tooLong = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=' . $patientTooLong . '&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
+));
+expectHistory($tooLong->statusCode() === 400, 'patient_id acima de 128 caracteres deve ser rejeitado.');
+$tests++;
+
+echo 'OK: ' . $tests . " cenários da consulta paginada do histórico.\n";
