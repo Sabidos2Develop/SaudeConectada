@@ -57,7 +57,9 @@ final class AlertListController
         }
 
         $patientId = $single['patient_id'] ?? '';
-        if ($patientId !== '' && preg_match('/\A.{1,128}\z/us', $patientId) !== 1) {
+        if (trim($patientId) === '') {
+            $this->error($errors, 'patient_id', 'empty', 'patient_id não pode estar vazio ou conter somente espaços.');
+        } elseif (preg_match('/\A.{1,128}\z/us', $patientId) !== 1) {
             $this->error($errors, 'patient_id', 'invalid_length', 'patient_id deve conter de 1 a 128 caracteres Unicode.');
         }
 
@@ -156,17 +158,69 @@ final class AlertListController
 
     private function parseDate(string $value): ?DateTimeImmutable
     {
-        if (preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})\z/', $value) !== 1) {
+        if (preg_match(
+            '/\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})\z/',
+            $value,
+            $matches
+        ) !== 1) {
             return null;
         }
-        try {
-            $date = new DateTimeImmutable($value);
-            $utc = $date->setTimezone(new DateTimeZone('UTC'));
-            $year = (int) $utc->format('Y');
-            return $year >= 1000 && $year <= 9999 ? $date : null;
-        } catch (Throwable) {
+
+        $year = (int) $matches[1];
+        $month = (int) $matches[2];
+        $day = (int) $matches[3];
+        $hour = (int) $matches[4];
+        $minute = (int) $matches[5];
+        $second = (int) $matches[6];
+        if (!checkdate($month, $day, $year)
+            || $hour > 23
+            || $minute > 59
+            || $second > 59) {
             return null;
         }
+
+        $offset = $matches[8];
+        if ($offset !== 'Z') {
+            if (preg_match('/\A[+-](\d{2}):(\d{2})\z/', $offset, $offsetParts) !== 1) {
+                return null;
+            }
+            $offsetHours = (int) $offsetParts[1];
+            $offsetMinutes = (int) $offsetParts[2];
+            if ($offsetHours > 14
+                || $offsetMinutes > 59
+                || ($offsetHours === 14 && $offsetMinutes !== 0)) {
+                return null;
+            }
+        } else {
+            $offset = '+00:00';
+        }
+
+        $fraction = isset($matches[7]) ? substr($matches[7], 1) : '';
+        $normalized = sprintf(
+            '%04d-%02d-%02dT%02d:%02d:%02d.%s%s',
+            $year,
+            $month,
+            $day,
+            $hour,
+            $minute,
+            $second,
+            str_pad($fraction, 6, '0'),
+            $offset
+        );
+        $date = DateTimeImmutable::createFromFormat(
+            '!Y-m-d\TH:i:s.uP',
+            $normalized,
+            new DateTimeZone('UTC')
+        );
+        $parseErrors = DateTimeImmutable::getLastErrors();
+        if ($date === false
+            || (is_array($parseErrors)
+                && ($parseErrors['warning_count'] > 0 || $parseErrors['error_count'] > 0))) {
+            return null;
+        }
+
+        $utcYear = (int) $date->setTimezone(new DateTimeZone('UTC'))->format('Y');
+        return $utcYear >= 1000 && $utcYear <= 9999 ? $date : null;
     }
 
     private function positiveInteger(string $value): ?int

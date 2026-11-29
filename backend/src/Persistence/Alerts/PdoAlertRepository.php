@@ -224,7 +224,7 @@ final class PdoAlertRepository implements AlertRepositoryInterface
             try {
                 $value = json_decode((string) $row['value_json'], true, 512, JSON_THROW_ON_ERROR);
             } catch (\JsonException $exception) {
-                throw new RuntimeException('JSON persistido inválido na telemetria ID ' . (string) $row['id'] . '.', 0, $exception);
+                throw new InvalidPersistedTelemetryException((string) $row['id'], $exception);
             }
             $rows[] = [
                 'id' => (string) $row['id'],
@@ -685,6 +685,15 @@ final class PdoAlertRepository implements AlertRepositoryInterface
             throw new AlertNotFoundException('Alerta não encontrado após a revisão.');
         }
         return $detail;
+    }
+
+    private static function compareDecimalIds(string $left, string $right): int
+    {
+        $left = ltrim($left, '0');
+        $right = ltrim($right, '0');
+        $left = $left === '' ? '0' : $left;
+        $right = $right === '' ? '0' : $right;
+        return strlen($left) <=> strlen($right) ?: strcmp($left, $right);
     }
 
     private function parseDatabaseTime(string $value): DateTimeImmutable

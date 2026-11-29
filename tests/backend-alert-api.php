@@ -119,6 +119,42 @@ alertApiExpect($invalidList->statusCode() === 400, 'per_page acima de 100 deve s
 alertApiExpect($repo->listCalls === 1, 'Query inválida não pode acessar repository.');
 $tests++;
 
+$validOffsetDate = $app->handle(new Request(
+    'GET',
+    '/api/v1/alerts?patient_id=patient-demo&from=2026-11-28T03%3A00%3A00.123456-03%3A00&to=2026-11-30T03%3A00%3A00.654321-03%3A00'
+));
+alertApiExpect($validOffsetDate->statusCode() === 200, 'ISO 8601 válido com offset e microssegundos deve ser aceito.');
+$tests++;
+
+$repositoryCallsBeforeInvalidDates = $repo->listCalls;
+foreach ([
+    '2026-02-30T00:00:00Z',
+    '2026-04-31T00:00:00Z',
+    '2026-12-01T24:00:00Z',
+    '2026-12-01T12:60:00Z',
+    '2026-12-01T12:00:60Z',
+    '2026-12-01T12:00:00+15:00',
+    '2026-12-01T12:00:00+14:30',
+] as $invalidDate) {
+    $invalidDateResponse = $app->handle(new Request(
+        'GET',
+        '/api/v1/alerts?patient_id=patient-demo&from=' . rawurlencode($invalidDate) . '&to=2026-12-02T00%3A00%3A00Z'
+    ));
+    alertApiExpect($invalidDateResponse->statusCode() === 400, 'Data ISO inválida deve ser recusada: ' . $invalidDate);
+}
+alertApiExpect($repo->listCalls === $repositoryCallsBeforeInvalidDates, 'Datas inválidas não podem executar consultas ao repositório.');
+$tests++;
+
+foreach (['', '%20', '%20%20%20'] as $encodedPatient) {
+    $invalidPatient = $app->handle(new Request(
+        'GET',
+        '/api/v1/alerts?patient_id=' . $encodedPatient . '&from=2026-11-28T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
+    ));
+    alertApiExpect($invalidPatient->statusCode() === 400, 'patient_id vazio ou em branco deve ser recusado.');
+}
+alertApiExpect($repo->listCalls === $repositoryCallsBeforeInvalidDates, 'patient_id inválido não pode executar consultas ao repositório.');
+$tests++;
+
 $anonymous = new Application(
     alertRepositoryFactory: static fn (): AlertRepositoryInterface => $repo
 );

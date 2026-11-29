@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace SaudeConectada\Backend\Alerts\Rules;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use JsonException;
 use RuntimeException;
 
@@ -200,15 +198,17 @@ final class AlertRuleLoader
 
     private function isUtcTimestamp(string $value): bool
     {
-        if (preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z\z/', $value) !== 1) {
+        if (preg_match(
+            '/\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z\z/',
+            $value,
+            $matches
+        ) !== 1) {
             return false;
         }
-        try {
-            $date = new DateTimeImmutable($value);
-            return $date->getTimezone()->getName() === 'Z'
-                || $date->getTimezone()->getName() === 'UTC';
-        } catch (\Throwable) {
-            return false;
-        }
+
+        return checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1])
+            && (int) $matches[4] <= 23
+            && (int) $matches[5] <= 59
+            && (int) $matches[6] <= 59;
     }
 }
