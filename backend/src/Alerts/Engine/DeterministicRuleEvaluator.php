@@ -36,11 +36,17 @@ final class DeterministicRuleEvaluator
         $lowerBound = $anchorTime->modify('-' . $rule['lookback_seconds'] . ' seconds');
 
         $validRows = [];
+        $seenIds = [];
         foreach ($windowRows as $row) {
             if ($rule['lookback_seconds'] === 0 && (string) ($row['id'] ?? '') !== $anchorId) {
                 continue;
             }
             $this->validateMeasurement($row, $rule);
+            $rowId = (string) $row['id'];
+            if (isset($seenIds[$rowId])) {
+                throw new RuleEvaluationException('A janela contém um ID de telemetria duplicado.');
+            }
+            $seenIds[$rowId] = true;
             if ((string) $row['patient_id'] !== (string) $anchor['patient_id']
                 || (string) $row['metric'] !== (string) $rule['metric']) {
                 throw new RuleEvaluationException('Repositório retornou medição fora do paciente/métrica esperados.');
@@ -248,10 +254,26 @@ final class DeterministicRuleEvaluator
 
     private function parseUtcDatabaseTime(string $value): DateTimeImmutable
     {
-        $utc = new DateTimeZone('UTC');
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u', $value, $utc);
+        if (preg_match(
+            '/\A(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{6})\z/',
+            $value,
+            $matches
+        ) !== 1
+            || !checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1])
+            || (int) $matches[4] > 23
+            || (int) $matches[5] > 59
+            || (int) $matches[6] > 59) {
+            throw new RuleEvaluationException('Timestamp persistido inválido ou fora do formato DATETIME(6).');
+        }
+
+        $date = DateTimeImmutable::createFromFormat(
+            '!Y-m-d H:i:s.u',
+            $value,
+            new DateTimeZone('UTC')
+        );
         $errors = DateTimeImmutable::getLastErrors();
-        if ($date === false || (is_array($errors) && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+        if ($date === false
+            || (is_array($errors) && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
             throw new RuleEvaluationException('Timestamp persistido inválido ou fora do formato DATETIME(6).');
         }
         return $date;
