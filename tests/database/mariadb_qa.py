@@ -74,9 +74,10 @@ class MariaDBQA:
 
     def insert(self, record: dict[str, Any]) -> int:
         value = record["value_json"]
-        json_text = value if isinstance(value, str) else json.dumps(
-            value, ensure_ascii=False, separators=(",", ":")
-        )
+        json_text = record.get("raw_json")
+        if json_text is None:
+            # String values must be JSON-quoted; raw_json is reserved for malformed JSON tests.
+            json_text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         with self.connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -265,7 +266,9 @@ class MariaDBQA:
             )
         self.case(
             "Reject invalid JSON document",
-            lambda: self.expect_rejection(self.record("spo2", "{not-json", "%")),
+            lambda: self.expect_rejection(
+                self.record("spo2", "{not-json", "%", raw_json="{not-json")
+            ),
         )
 
     def test_identifier_limits(self) -> None:
