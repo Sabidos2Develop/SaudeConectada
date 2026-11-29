@@ -6,7 +6,7 @@ namespace SaudeConectada\Backend\Alerts\Application;
 
 use SaudeConectada\Backend\Alerts\Engine\DeterministicRuleEvaluator;
 use SaudeConectada\Backend\Alerts\Processing\AlertProcessingException;
-use SaudeConectada\Backend\Persistence\Alerts\PdoAlertRepository;
+use SaudeConectada\Backend\Persistence\Alerts\AlertBatchRepositoryInterface;
 use SaudeConectada\Backend\Persistence\Alerts\InvalidPersistedTelemetryException;
 use Throwable;
 
