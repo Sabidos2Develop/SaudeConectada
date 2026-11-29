@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SaudeConectada\\Backend\\Persistence\\Alerts;
+namespace SaudeConectada\Backend\Persistence\Alerts;
 
 interface AlertBatchRepositoryInterface
 {
