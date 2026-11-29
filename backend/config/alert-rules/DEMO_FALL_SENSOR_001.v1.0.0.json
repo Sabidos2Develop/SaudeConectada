@@ -1,0 +1,24 @@
+{
+  "contract": "SC-ALERTS",
+  "schema_version": "1.0",
+  "rule": {
+    "rule_id": "DEMO_FALL_SENSOR_001",
+    "version": "1.0.0",
+    "name": "Demonstração de sensor de queda",
+    "description": "Evento booleano sintético para teste de fluxo",
+    "metric": "fall_sensor",
+    "value_path": null,
+    "operator": "is_true",
+    "threshold": true,
+    "unit": null,
+    "min_occurrences": 1,
+    "lookback_seconds": 0,
+    "priority": "review",
+    "approval_status": "approved",
+    "enabled": true,
+    "demo_only": true,
+    "approved_by": "SaudeConectada-Engineering",
+    "approved_at_utc": "2026-11-29T00:00:00Z",
+    "approval_reference": "DEC-003 / SC-ALERTS v1.0 — regra exclusivamente demonstrativa"
+  }
+}

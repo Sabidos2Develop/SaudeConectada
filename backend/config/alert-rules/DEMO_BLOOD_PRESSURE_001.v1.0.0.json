@@ -1,0 +1,24 @@
+{
+  "contract": "SC-ALERTS",
+  "schema_version": "1.0",
+  "rule": {
+    "rule_id": "DEMO_BLOOD_PRESSURE_001",
+    "version": "1.0.0",
+    "name": "Demonstração de pressão arterial sistólica",
+    "description": "Condição sintética sobre componente de objeto composto",
+    "metric": "blood_pressure",
+    "value_path": "systolic",
+    "operator": "gte",
+    "threshold": 140,
+    "unit": "mmHg",
+    "min_occurrences": 1,
+    "lookback_seconds": 0,
+    "priority": "informational",
+    "approval_status": "approved",
+    "enabled": true,
+    "demo_only": true,
+    "approved_by": "SaudeConectada-Engineering",
+    "approved_at_utc": "2026-11-29T00:00:00Z",
+    "approval_reference": "DEC-003 / SC-ALERTS v1.0 — regra exclusivamente demonstrativa"
+  }
+}
