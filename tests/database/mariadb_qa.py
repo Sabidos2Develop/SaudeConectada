@@ -147,6 +147,7 @@ class MariaDBQA:
 
     def run(self) -> int:
         with self.connection.cursor() as cursor:
+            cursor.execute("SET SESSION time_zone = '+00:00'")
             cursor.execute("SELECT VERSION() AS version")
             self.version = str(cursor.fetchone()["version"])
             cursor.execute("SELECT @@SESSION.time_zone AS session_time_zone")
