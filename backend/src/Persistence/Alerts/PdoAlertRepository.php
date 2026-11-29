@@ -6,6 +6,7 @@ namespace SaudeConectada\Backend\Persistence\Alerts;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use SaudeConectada\Backend\Alerts\Processing\AlertProcessingException;
 use PDO;
 use RuntimeException;
 use Throwable;

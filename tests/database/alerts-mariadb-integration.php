@@ -378,6 +378,39 @@ try {
     alertDatabaseExpect($newEpisode['alerts_created'] === 1, 'Após estado terminal, nova ocorrência pode criar novo episódio.');
     alertDatabaseExpect(alertDatabaseCount($pdo, 'SELECT COUNT(*) FROM alerts WHERE patient_id = :patient_id', ['patient_id' => $patientId]) === 2, 'Novo episódio não deve reutilizar alerta terminal.');
 
+    // Validate the confirmed -> resolved path through the same real HTTP/PDO route.
+    $newEpisodeList = $alerts->listAlerts([
+        'patient_id' => $patientId,
+        'from_utc' => $from,
+        'to_utc' => $format($now->modify('+1 day')),
+        'status' => 'awaiting_human_review',
+        'priority' => null,
+    ], 20, 0);
+    alertDatabaseExpect($newEpisodeList['total'] === 1, 'Novo episódio deve permanecer aguardando revisão humana.');
+    $newAlertId = $newEpisodeList['records'][0]['alert_id'];
+    foreach ([
+        ['acknowledged', 'Novo episódio recebido para avaliação.'],
+        ['under_review', 'Avaliação do novo episódio iniciada.'],
+        ['confirmed', 'Condição sintética confirmada para teste.'],
+        ['resolved', 'Acompanhamento sintético encerrado.'],
+    ] as [$targetStatus, $justification]) {
+        $reviewResponse = $api->handle(new Request(
+            'POST',
+            '/api/v1/alerts/review',
+            json_encode([
+                'alert_id' => $newAlertId,
+                'target_status' => $targetStatus,
+                'justification' => $justification,
+            ], JSON_THROW_ON_ERROR),
+            ['Content-Type' => 'application/json', 'Accept' => 'application/json']
+        ));
+        alertDatabaseExpect($reviewResponse->statusCode() === 200, 'Fluxo confirmado/resolvido deve aceitar transição: ' . $targetStatus);
+    }
+    $resolved = $alerts->findAlertDetail($newAlertId);
+    alertDatabaseExpect($resolved['status'] === 'resolved' && $resolved['closed_at'] !== null, 'Fluxo confirmed -> resolved deve encerrar o alerta.');
+    alertDatabaseExpect(count($resolved['history']) === 5, 'Auditoria deve preservar criação e quatro transições de confirmed/resolved.');
+
+
     // An absent event must not create an alert; there is no anchor to evaluate.
     $eventRuleId = 'TEST_ALERT_ABSENT_001';
     $eventPatient = 'qa-event-absent-' . bin2hex(random_bytes(4));
@@ -385,8 +418,12 @@ try {
     $eventLoaded = alertDatabaseLoadedRule($eventRule);
     $auxiliaryCursors[] = [$eventRuleId, '1.0.0'];
     alertDatabaseExpect(
-        alertDatabaseCount($pdo, "SELECT COUNT(*) FROM telemetry_records WHERE metric = 'panic_button'") === 0,
-        'Fixture MariaDB deve iniciar sem eventos de botão de auxílio.'
+        alertDatabaseCount(
+            $pdo,
+            "SELECT COUNT(*) FROM telemetry_records WHERE patient_id = :patient_id AND metric = 'panic_button'",
+            ['patient_id' => $eventPatient]
+        ) === 0,
+        'Fixture de paciente deve estar sem evento de botão de auxílio.'
     );
     $eventSummary = $processor->run([$eventLoaded], 10);
     alertDatabaseExpect($eventSummary['read'] === 0 && $eventSummary['alerts_created'] === 0, 'Evento ausente não pode gerar avaliação ou alerta.');
