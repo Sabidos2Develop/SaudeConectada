@@ -6,6 +6,12 @@ Projeto acadêmico desenvolvido no contexto do SmartCity Lab para acompanhamento
 
 > O sistema apoia o acompanhamento e a análise por profissionais autorizados. Não realiza diagnóstico, prescrição ou decisões clínicas autônomas.
 
+## Diretriz de entrega atual
+
+O projeto está sob um **plano emergencial de entrega em 72 horas**. A prioridade é demonstrar ao vivo o fluxo integrado com dados fictícios: simulador SmartBand → HTTP/JSON → API PHP 8 → MariaDB → API de consulta → painel, incluindo uma condição de alerta configurada e aguardando validação humana.
+
+Consulte o [Plano emergencial de entrega em 72 horas](docs/gestao/plano-emergencial-entrega-72h.md) antes de iniciar ou priorizar tarefas durante esse período. O documento define responsabilidades dos agentes, marcos, critérios de aceite, itens adiados e roteiro de demonstração.
+
 ## Arquitetura inicial
 
 `Simulador único da SmartBand → HTTP + JSON → API REST PHP 8 → MariaDB (Incremento 2) → Serviço de IA → Aplicação Web/Móvel`
@@ -24,6 +30,7 @@ No Incremento 1, um único simulador reúne as medições dos diferentes sensore
 ## Documentação
 
 - [Índice da documentação](docs/README.md)
+- [Plano emergencial de entrega em 72 horas](docs/gestao/plano-emergencial-entrega-72h.md)
 - [Estrutura inicial do repositório](docs/architecture/estrutura-inicial.md)
 - [Contrato interno de telemetria v1.0](docs/contracts/telemetry-v1.md)
 - [API HTTP de recebimento de telemetria](docs/api/telemetry-http-api-v1.md)
