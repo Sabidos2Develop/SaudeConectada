@@ -349,7 +349,7 @@ O mecanismo de execução deverá manter uma tabela de controle schema_migration
 | checksum_sha256 | CHAR(64) ASCII | Detecta alteração de migration já aplicada. |
 | applied_at_utc | DATETIME(6) | Momento de aplicação em UTC. |
 
-Pode ser um runner PHP CLI pequeno baseado em PDO e SQL versionado, sem introduzir framework. O runner deverá listar migrations por ordem, aplicar apenas as pendentes, verificar checksum das já aplicadas e falhar claramente diante de divergência. Não editar migration já aplicada; criar sempre uma nova migration para evolução.
+Pode ser um runner PHP CLI pequeno baseado em PDO e SQL versionado, sem introduzir framework. Na primeira execução, o próprio runner cria a tabela de controle por um bootstrap fixo e documentado; esse bootstrap não é uma migration de domínio. O runner deverá listar migrations por ordem, aplicar apenas as pendentes, verificar checksum das já aplicadas e falhar claramente diante de divergência. Não editar migration já aplicada; criar sempre uma nova migration para evolução. Como DDL pode ser confirmado antes de o runner registrar o checksum, uma interrupção nesse intervalo exige inspeção de SHOW CREATE TABLE e reconciliação manual do ledger; não se deve contornar a situação com IF NOT EXISTS sem verificar a estrutura.
 
 ### 11.2 Regras de aplicação
 
