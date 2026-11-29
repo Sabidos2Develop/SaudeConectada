@@ -145,7 +145,11 @@ php backend/bin/migrate.php up
 php backend/bin/process-alerts.php run --batch-size=100
 ```
 
-O comando aceita lotes de 1 a 500 registros (padrão 100), usa lock consultivo MariaDB e cursores por regra/versão. Na primeira ativação de cada regra, o cursor é inicializado no maior ID de telemetria já persistido; portanto, não há backfill histórico implícito. Para testar regras demo em desenvolvimento, mantenha `SAUDE_CONECTADA_APP_ENV=development` no `.env` da raiz e envie novas telemetrias após a inicialização dos cursores.
+O comando aceita lotes de 1 a 500 registros (padrão 100), usa lock consultivo MariaDB e cursores por regra/versão. Na primeira ativação de cada regra, o cursor é inicializado no maior ID de telemetria já persistido; portanto, não há backfill histórico implícito.
+
+Para não perder telemetrias em commits concorrentes fora de ordem, a ingestão PDO e a captura do limite superior de processamento compartilham o lock MariaDB `saude_conectada_telemetry_write`. A ingestão obtém o lock antes da alocação do `AUTO_INCREMENT` e o mantém até o `COMMIT`; o processador obtém o mesmo lock ao capturar `MAX(id)` e processa somente até esse limite fixo. Escritas confirmadas depois do limite ficam para a próxima execução. Esse lock curto não altera o POST/contrato de telemetria e não introduz fila, broker ou serviço adicional.
+
+Em caso de falha, o lote atual sofre rollback e o cursor não avança. O CLI registra `rule_id`, versão e `telemetry_record_id` quando disponível, sem registrar payload, conteúdo pessoal, credenciais, DSN ou mensagem do driver. Depois de corrigir o registro, uma nova execução retoma a partir do cursor confirmado anterior. Para testar regras demo em desenvolvimento, mantenha `SAUDE_CONECTADA_APP_ENV=development` no `.env` da raiz e envie novas telemetrias após a inicialização dos cursores.
 
 Alertas, vínculos de evidência, histórico do sistema e cursores são persistidos na mesma transação por lote. Evidências apontam para `telemetry_records.id`; o payload original não é duplicado. Reexecuções não reprocessam IDs já confirmados e um episódio ativo é deduplicado por paciente/regra/versão.
 

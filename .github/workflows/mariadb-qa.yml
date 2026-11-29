@@ -123,4 +123,5 @@ jobs:
           done
           curl --silent --fail http://127.0.0.1:8080/health > /dev/null
           php tests/database/http-history-socket-integration.php
+          php tests/database/alerts-http-socket-integration.php
           kill "$(cat /tmp/saude-api-http.pid)"

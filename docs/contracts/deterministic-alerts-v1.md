@@ -256,11 +256,13 @@ A confirmação humana representa apenas a decisão registrada pelo responsável
 
 Cada versão de regra tem um cursor de processamento. O comando só processa registros com `telemetry_records.id` maior que o cursor correspondente, em ordem crescente de ID, filtrados pela métrica da regra.
 
-O cursor de uma regra/versão é atualizado na mesma transação do lote que grava alertas e evidências. Se o lote falhar, cursor, alertas e evidências daquele lote devem sofrer rollback em conjunto. Assim, uma execução repetida não duplica efeitos do mesmo registro já confirmado.
+O cursor de uma regra/versão é atualizado na mesma transação do lote que grava alertas, evidências e histórico. Se o lote falhar, cursor, alertas, evidências e histórico daquele lote sofrem rollback em conjunto. Assim, uma execução repetida não duplica efeitos do mesmo registro já confirmado.
+
+**Fronteira segura de commit:** a gravação de telemetria via `PdoTelemetryRepository` e a captura do high-water mark pelo processador compartilham o lock consultivo MariaDB `saude_conectada_telemetry_write`. O writer obtém esse lock antes do INSERT (portanto, antes de receber o ID `AUTO_INCREMENT`) e o mantém até o COMMIT. O processador o obtém durante a leitura de `MAX(id)`; assim, não há writer apoiado no lock com ID alocado mas ainda não confirmado quando o limite é capturado. O processador percorre apenas `cursor < id <= high_water_mark`. Commits de telemetria posteriores ao limite recebem IDs maiores e ficam disponíveis na próxima execução. Todos os writers do fluxo normal devem persistir por `PdoTelemetryRepository`; gravações SQL externas que ignorem a barreira não integram essa garantia.
 
 ### 6.2. Primeiro processamento de uma regra/versão
 
-Quando um cursor ainda não existir, o primeiro registro do cursor será inicializado com o maior `telemetry_records.id` existente naquele instante. Nenhuma telemetria histórica anterior será processada implicitamente. A regra passa a avaliar novas medições persistidas depois dessa inicialização.
+Quando um cursor ainda não existir, sua inicialização captura o maior `telemetry_records.id` sob a mesma barreira de escrita usada pela ingestão. Nenhuma transação suportada pode manter ID alocado e não confirmado enquanto o high-water mark é lido. Nenhuma telemetria histórica anterior será processada implicitamente. A regra passa a avaliar novas medições persistidas depois dessa inicialização.
 
 Essa decisão evita que a ativação de uma regra produza alertas retroativos sobre todo o histórico sem uma solicitação explícita. Backfill/reavaliação histórica não faz parte da v1 e exigirá decisão/Issue própria.
 
@@ -300,8 +302,9 @@ Comando proposto:
 - Cada registro funciona como âncora para sua avaliação.
 - Para janela temporal, consultar telemetrias do mesmo `patient_id` e `metric`, usando `measured_at_utc` e IDs não superiores ao da âncora.
 - Uma única execução concorrente é permitida. O comando deve usar lock consultivo MariaDB `GET_LOCK('saude_conectada_alerts_processor', 0)` na mesma conexão utilizada para o processamento e liberar com `RELEASE_LOCK` em bloco `finally`.
+- A ingestão via `PdoTelemetryRepository` e a captura do high-water mark compartilham `GET_LOCK('saude_conectada_telemetry_write', timeout)`. O writer mantém o lock entre a alocação de ID e o COMMIT; o processador fixa o high-water mark sob esse mesmo lock e não consulta IDs posteriores durante aquela execução.
 - Alertas, evidências e avanço do cursor devem ser confirmados em transação por lote.
-- Falha de conexão, avaliação ou persistência deve ser registrada sem segredos nem payloads integrais nos logs; lote sem commit não avança cursor.
+- Falha de conexão, avaliação ou persistência deve ser registrada com `rule_id`, versão e `telemetry_record_id` quando disponível, sem segredos nem payloads integrais nos logs; lote sem commit não avança cursor e a execução retorna código diferente de zero.
 - O comando deve retornar código de saída diferente de zero quando não conseguir concluir o processamento, perder a conexão ou não obter o lock.
 
 Não criar scheduler interno, fila, broker, worker residente ou serviço adicional.

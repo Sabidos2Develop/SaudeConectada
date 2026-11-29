@@ -214,7 +214,7 @@ try {
     $releaseLock->execute(['lock_name' => 'saude_conectada_telemetry_write']);
     $capturedAfterCommit = $separateAlerts->captureTelemetryHighWaterMark(0);
     alertDatabaseExpect(
-        PdoAlertRepository::class !== '' && (int) $capturedAfterCommit >= (int) $manualId,
+        (int) $capturedAfterCommit >= (int) $manualId,
         'O limite seguro deve incluir o registro somente depois do commit.'
     );
     $createdIds[] = $manualId;
