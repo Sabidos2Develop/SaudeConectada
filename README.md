@@ -29,6 +29,7 @@ No Incremento 1, um único simulador reúne as medições dos diferentes sensore
 - [API HTTP de recebimento de telemetria](docs/api/telemetry-http-api-v1.md)
 - [Contratos internos](docs/contracts/README.md)
 - [Backlog do Incremento 1](docs/increments/incremento-1-backlog.md)
+- [Planejamento do Incremento 2 — Persistência e histórico](docs/increments/incremento-2-backlog.md)
 - [Registro de decisões técnicas](docs/decisions/README.md)
 - [Como contribuir](CONTRIBUTING.md)
 
