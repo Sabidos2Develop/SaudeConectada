@@ -26,7 +26,7 @@ Referência funcional: [Contrato interno de telemetria SC-TELEMETRY v1.0](../con
 
 ## 2. Recomendação de tecnologia e compatibilidade
 
-**Proposta:** adotar MariaDB Community Server **11.4 LTS ou superior dentro da série 11.4**, usando a versão de manutenção disponível no ambiente de desenvolvimento/CI. Em 16/11/2026 foi publicada a versão 11.4.14; a série 11.4 tem manutenção comunitária anunciada até maio de 2029. A versão exata instalada deverá ser registrada na documentação de setup e usada nos testes de integração.
+**Proposta:** adotar MariaDB Community Server **11.4.x LTS** (com o patch de manutenção mais recente disponível), usando a versão de manutenção disponível no ambiente de desenvolvimento/CI. Em 16/11/2026 foi publicada a versão 11.4.14; a série 11.4 tem manutenção comunitária anunciada até maio de 2029. A versão exata instalada deverá ser registrada na documentação de setup e usada nos testes de integração.
 
 Justificativas:
 
@@ -59,7 +59,7 @@ Não proponho tabelas patients ou devices: não há requisito de cadastro, ciclo
 ~~~mermaid
 erDiagram
     TELEMETRY_RECORDS {
-        BIGINT_UN unsigned id PK
+        BIGINT_UNSIGNED id PK
         VARCHAR schema_version
         VARCHAR device_id
         VARCHAR patient_id
