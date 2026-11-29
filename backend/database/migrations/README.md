@@ -17,15 +17,17 @@ php backend/bin/migrate.php rollback --confirm
 php backend/bin/migrate.php up
 ```
 
-O runner cria a tabela técnica `schema_migrations` quando necessário. Ela armazena a versão, o SHA-256 do arquivo `.up.sql` e o instante UTC da aplicação. O runner adquire o lock consultivo `GET_LOCK('saude_conectada_migrations', 10)` na conexão PDO que executa a operação e o libera em `finally`.
+O runner cria a tabela técnica `schema_migrations` quando necessário. Ela armazena a versão, os SHA-256 dos arquivos `.up.sql` e `.down.sql` e o instante UTC da aplicação. Os dois checksums são conferidos antes de ignorar uma migration aplicada e antes de executar o rollback. O runner adquire o lock consultivo `GET_LOCK('saude_conectada_migrations', 10)` na conexão PDO que executa a operação e o libera em `finally`.
 
 Regras importantes:
 
 1. Migrations aplicadas não devem ser editadas. Evoluções devem usar um novo arquivo versionado.
-2. O runner verifica o checksum antes de pular uma migration já aplicada e falha quando detecta divergência.
+2. O runner verifica os checksums de `up` e `down` antes de pular uma migration já aplicada e falha quando detecta divergência. O checksum do rollback também é conferido antes de executar o `.down.sql`.
 3. A execução de uma migration é feita em ordem crescente. Se a aplicação falhar depois de um DDL parcialmente confirmado, o operador deve inspecionar `SHOW CREATE TABLE` e reconciliar o ledger manualmente; o runner não usa `IF NOT EXISTS` para esconder divergências.
 4. O rollback é limitado à última migration aplicada, exige `--confirm` e só é permitido quando `SAUDE_CONECTADA_APP_ENV` está explicitamente definido como `development` ou `test`. Qualquer outro valor (inclusive ausente ou `production`) bloqueia o comando.
 5. MariaDB faz commit implícito em operações DDL. Portanto o arquivo `.down.sql` é uma operação compensatória, não um rollback transacional.
 6. O rollback inicial apaga a tabela e todos os registros. Não o execute em banco com dados que precisem ser preservados.
+
+Um ledger antigo sem `rollback_checksum_sha256` é atualizado estruturalmente pelo runner, mas as linhas antigas permanecem sem checksum de rollback. O runner falha de forma segura ao encontrá-las; antes de continuar, inspecione o par versionado e faça reconciliação explícita dos checksums, sem preencher automaticamente um hash cuja integridade histórica não é conhecida.
 
 O runner não cria databases nem usuários. Esses recursos são preparados pelo Docker Compose ou por administração do MariaDB.

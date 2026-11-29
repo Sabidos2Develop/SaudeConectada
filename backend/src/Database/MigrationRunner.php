@@ -56,12 +56,27 @@ final class MigrationRunner
             "CREATE TABLE IF NOT EXISTS schema_migrations (
                 version VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
                 checksum_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                rollback_checksum_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
                 applied_at_utc DATETIME(6) NOT NULL,
                 PRIMARY KEY (version)
             ) ENGINE=InnoDB
               DEFAULT CHARACTER SET=ascii
               COLLATE=ascii_bin"
         );
+
+        // Upgrade a ledger created by the first runner version. Legacy rows remain NULL
+        // and are rejected later until their rollback checksum is explicitly reconciled.
+        $column = $this->pdo->query(
+            "SHOW COLUMNS FROM schema_migrations LIKE 'rollback_checksum_sha256'"
+        );
+        if ($column->fetch(PDO::FETCH_ASSOC) === false) {
+            $this->pdo->exec(
+                'ALTER TABLE schema_migrations
+                 ADD COLUMN rollback_checksum_sha256 CHAR(64)
+                 CHARACTER SET ascii COLLATE ascii_bin NULL
+                 AFTER checksum_sha256'
+            );
+        }
     }
 
     private function migrationFiles(): array
@@ -76,6 +91,22 @@ final class MigrationRunner
         return $files;
     }
 
+    private function checksums(string $upPath, string $downPath, string $version): array
+    {
+        if (!is_file($upPath) || !is_file($downPath)) {
+            throw new RuntimeException('Migration sem arquivos .up.sql/.down.sql correspondentes: ' . $version);
+        }
+
+        $upChecksum = hash_file('sha256', $upPath);
+        $downChecksum = hash_file('sha256', $downPath);
+
+        if (!is_string($upChecksum) || !is_string($downChecksum)) {
+            throw new RuntimeException('Não foi possível calcular os checksums do par de migration: ' . $version);
+        }
+
+        return [$upChecksum, $downChecksum];
+    }
+
     private function applyPending(): int
     {
         $appliedCount = 0;
@@ -84,52 +115,64 @@ final class MigrationRunner
             $filename = basename($upPath);
             $version = substr($filename, 0, -strlen('.up.sql'));
             $downPath = dirname($upPath) . DIRECTORY_SEPARATOR . $version . '.down.sql';
-
-            if (!is_file($downPath)) {
-                throw new RuntimeException('Migration sem arquivo .down.sql correspondente: ' . $version);
-            }
-
-            $checksum = hash_file('sha256', $upPath);
-            if (!is_string($checksum)) {
-                throw new RuntimeException('Não foi possível calcular o checksum da migration: ' . $version);
-            }
+            [$upChecksum, $downChecksum] = $this->checksums($upPath, $downPath, $version);
 
             $select = $this->pdo->prepare(
-                'SELECT checksum_sha256 FROM schema_migrations WHERE version = :version'
+                'SELECT checksum_sha256, rollback_checksum_sha256
+                 FROM schema_migrations
+                 WHERE version = :version'
             );
             $select->execute(['version' => $version]);
-            $storedChecksum = $select->fetchColumn();
+            $stored = $select->fetch(PDO::FETCH_ASSOC);
 
-            if (is_string($storedChecksum)) {
-                if (!hash_equals($storedChecksum, $checksum)) {
+            if (is_array($stored)) {
+                if (!hash_equals((string) $stored['checksum_sha256'], $upChecksum)) {
                     throw new RuntimeException(
-                        'Checksum divergente para migration já aplicada: ' . $version . '. Restaure o arquivo original ou crie uma nova migration.'
+                        'Checksum divergente para migration já aplicada: ' . $version . '. Restaure os arquivos originais ou crie uma nova migration.'
                     );
                 }
 
-                echo 'SKIP ' . $version . " (já aplicada; checksum conferido).\n";
+                if (!is_string($stored['rollback_checksum_sha256'])
+                    || !hash_equals($stored['rollback_checksum_sha256'], $downChecksum)) {
+                    throw new RuntimeException(
+                        'Checksum do rollback ausente ou divergente para migration já aplicada: ' . $version . '. Operação recusada.'
+                    );
+                }
+
+                echo 'SKIP ' . $version . " (checksums up/down conferidos).\n";
                 continue;
             }
 
             $sql = file_get_contents($upPath);
-            if (!is_string($sql) || trim($sql) === '') {
-                throw new RuntimeException('Migration vazia ou ilegível: ' . $version);
+            $rollbackSql = file_get_contents($downPath);
+            if (!is_string($sql) || trim($sql) === '' || !is_string($rollbackSql) || trim($rollbackSql) === '') {
+                throw new RuntimeException('Migration ou rollback vazio/ilegível: ' . $version);
             }
 
             // DDL may implicitly commit in MariaDB. A failed DDL requires manual schema inspection.
             $this->pdo->exec($sql);
 
             $insert = $this->pdo->prepare(
-                'INSERT INTO schema_migrations (version, checksum_sha256, applied_at_utc)
-                 VALUES (:version, :checksum, UTC_TIMESTAMP(6))'
+                'INSERT INTO schema_migrations (
+                    version,
+                    checksum_sha256,
+                    rollback_checksum_sha256,
+                    applied_at_utc
+                ) VALUES (
+                    :version,
+                    :up_checksum,
+                    :down_checksum,
+                    UTC_TIMESTAMP(6)
+                )'
             );
             $insert->execute([
                 'version' => $version,
-                'checksum' => $checksum,
+                'up_checksum' => $upChecksum,
+                'down_checksum' => $downChecksum,
             ]);
 
             $appliedCount++;
-            echo 'APPLIED ' . $version . " (SHA-256 registrado).\n";
+            echo 'APPLIED ' . $version . " (checksums up/down registrados).\n";
         }
 
         echo 'Migrations novas aplicadas: ' . $appliedCount . ".\n";
@@ -153,12 +196,12 @@ final class MigrationRunner
         }
 
         $statement = $this->pdo->query(
-            'SELECT version, checksum_sha256
+            'SELECT version, checksum_sha256, rollback_checksum_sha256
              FROM schema_migrations
              ORDER BY version DESC
              LIMIT 1'
         );
-        $migration = $statement->fetch();
+        $migration = $statement->fetch(PDO::FETCH_ASSOC);
 
         if (!is_array($migration)) {
             echo "Nenhuma migration aplicada para reverter.\n";
@@ -168,14 +211,19 @@ final class MigrationRunner
         $version = (string) $migration['version'];
         $upPath = $this->migrationsDirectory . DIRECTORY_SEPARATOR . $version . '.up.sql';
         $downPath = $this->migrationsDirectory . DIRECTORY_SEPARATOR . $version . '.down.sql';
+        [$upChecksum, $downChecksum] = $this->checksums($upPath, $downPath, $version);
 
-        if (!is_file($upPath) || !is_file($downPath)) {
-            throw new RuntimeException('Arquivos up/down ausentes para a migration aplicada: ' . $version);
+        if (!hash_equals((string) $migration['checksum_sha256'], $upChecksum)) {
+            throw new RuntimeException(
+                'Checksum da migration .up.sql divergente; rollback automático recusado para evitar operar sobre versão alterada.'
+            );
         }
 
-        $currentChecksum = hash_file('sha256', $upPath);
-        if (!is_string($currentChecksum) || !hash_equals((string) $migration['checksum_sha256'], $currentChecksum)) {
-            throw new RuntimeException('Checksum divergente; rollback automático recusado para evitar operar sobre versão alterada.');
+        if (!is_string($migration['rollback_checksum_sha256'])
+            || !hash_equals($migration['rollback_checksum_sha256'], $downChecksum)) {
+            throw new RuntimeException(
+                'Checksum do rollback .down.sql ausente ou divergente; rollback automático recusado para evitar executar reversão alterada.'
+            );
         }
 
         $sql = file_get_contents($downPath);
@@ -189,7 +237,7 @@ final class MigrationRunner
         $delete = $this->pdo->prepare('DELETE FROM schema_migrations WHERE version = :version');
         $delete->execute(['version' => $version]);
 
-        echo 'ROLLED BACK ' . $version . ".\n";
+        echo 'ROLLED BACK ' . $version . " (checksums up/down conferidos).\n";
 
         return 0;
     }
@@ -197,20 +245,21 @@ final class MigrationRunner
     private function showStatus(): int
     {
         $statement = $this->pdo->query(
-            'SELECT version, checksum_sha256, applied_at_utc
+            'SELECT version, checksum_sha256, rollback_checksum_sha256, applied_at_utc
              FROM schema_migrations
              ORDER BY version'
         );
-        $rows = $statement->fetchAll();
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         if ($rows === []) {
             echo "Nenhuma migration aplicada.\n";
         } else {
             foreach ($rows as $row) {
                 echo sprintf(
-                    "%s | %s | %s\n",
+                    "%s | up=%s | down=%s | %s\n",
                     $row['version'],
                     $row['checksum_sha256'],
+                    $row['rollback_checksum_sha256'] ?? 'MISSING',
                     $row['applied_at_utc']
                 );
             }

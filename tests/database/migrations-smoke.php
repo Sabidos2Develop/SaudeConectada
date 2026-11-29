@@ -17,27 +17,42 @@ function databaseSmoke(bool $condition, string $message): void
     }
 }
 
-function verifyChecksumDriftIsRejected(PDO $pdo): void
+function temporaryMigrationDirectory(string $source): string
 {
-    $root = dirname(__DIR__, 2);
-    $source = $root . '/backend/database/migrations';
     $temp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'saude-conectada-migration-' . bin2hex(random_bytes(8));
-
     if (!mkdir($temp, 0700, true)) {
         throw new RuntimeException('Não foi possível criar diretório temporário para teste de checksum.');
     }
 
-    try {
-        $upName = '0001_create_telemetry_records.up.sql';
-        $downName = '0001_create_telemetry_records.down.sql';
-        if (!copy($source . DIRECTORY_SEPARATOR . $upName, $temp . DIRECTORY_SEPARATOR . $upName)
-            || !copy($source . DIRECTORY_SEPARATOR . $downName, $temp . DIRECTORY_SEPARATOR . $downName)) {
+    foreach ([
+        '0001_create_telemetry_records.up.sql',
+        '0001_create_telemetry_records.down.sql',
+    ] as $filename) {
+        if (!copy($source . DIRECTORY_SEPARATOR . $filename, $temp . DIRECTORY_SEPARATOR . $filename)) {
             throw new RuntimeException('Não foi possível copiar migration para teste de checksum.');
         }
+    }
 
+    return $temp;
+}
+
+function removeTemporaryMigrationDirectory(string $directory): void
+{
+    @unlink($directory . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.up.sql');
+    @unlink($directory . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.down.sql');
+    @rmdir($directory);
+}
+
+function verifyUpChecksumDriftIsRejected(PDO $pdo): void
+{
+    $source = dirname(__DIR__, 2) . '/backend/database/migrations';
+    $temp = temporaryMigrationDirectory($source);
+
+    try {
+        $upPath = $temp . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.up.sql';
         file_put_contents(
-            $temp . DIRECTORY_SEPARATOR . $upName,
-            file_get_contents($temp . DIRECTORY_SEPARATOR . $upName) . "\n-- intentional checksum drift test\n"
+            $upPath,
+            file_get_contents($upPath) . "\n-- intentional checksum drift test\n"
         );
 
         $rejected = false;
@@ -49,9 +64,51 @@ function verifyChecksumDriftIsRejected(PDO $pdo): void
 
         databaseSmoke($rejected, 'Runner deveria rejeitar migration aplicada com conteúdo alterado.');
     } finally {
-        @unlink($temp . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.up.sql');
-        @unlink($temp . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.down.sql');
-        @rmdir($temp);
+        removeTemporaryMigrationDirectory($temp);
+    }
+}
+
+function verifyDownChecksumDriftIsRejected(PDO $pdo): void
+{
+    $source = dirname(__DIR__, 2) . '/backend/database/migrations';
+    $temp = temporaryMigrationDirectory($source);
+
+    try {
+        $downPath = $temp . DIRECTORY_SEPARATOR . '0001_create_telemetry_records.down.sql';
+        file_put_contents(
+            $downPath,
+            file_get_contents($downPath) . "\n-- intentional rollback checksum drift test\n"
+        );
+
+        $applyRejected = false;
+        try {
+            (new MigrationRunner($pdo, $temp))->execute('up');
+        } catch (RuntimeException $exception) {
+            $applyRejected = str_contains($exception->getMessage(), 'Checksum do rollback');
+        }
+        databaseSmoke(
+            $applyRejected,
+            'Runner deveria rejeitar nova aplicação/idempotência quando o arquivo .down.sql foi alterado.'
+        );
+
+        $rollbackRejected = false;
+        try {
+            (new MigrationRunner($pdo, $temp))->execute('rollback', true);
+        } catch (RuntimeException $exception) {
+            $rollbackRejected = str_contains($exception->getMessage(), 'Checksum do rollback');
+        }
+        databaseSmoke($rollbackRejected, 'Runner deveria rejeitar rollback com arquivo .down.sql alterado.');
+
+        $tableCount = (int) $pdo->query(
+            "SELECT COUNT(*) FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name = 'telemetry_records'"
+        )->fetchColumn();
+        databaseSmoke(
+            $tableCount === 1,
+            'Rollback com checksum divergente não deveria executar DROP TABLE.'
+        );
+    } finally {
+        removeTemporaryMigrationDirectory($temp);
     }
 }
 
@@ -87,15 +144,22 @@ try {
     databaseSmoke($migration === '0001_create_telemetry_records', 'Migration inicial não consta no ledger.');
 
     $migrationPath = dirname(__DIR__, 2) . '/backend/database/migrations/0001_create_telemetry_records.up.sql';
-    $appliedChecksum = (string) $pdo->query(
-        "SELECT checksum_sha256 FROM schema_migrations WHERE version = '0001_create_telemetry_records'"
-    )->fetchColumn();
+    $rollbackPath = dirname(__DIR__, 2) . '/backend/database/migrations/0001_create_telemetry_records.down.sql';
+    $storedChecksums = $pdo->query(
+        "SELECT checksum_sha256, rollback_checksum_sha256
+         FROM schema_migrations
+         WHERE version = '0001_create_telemetry_records'"
+    )->fetch(PDO::FETCH_ASSOC);
     databaseSmoke(
-        hash_equals($appliedChecksum, (string) hash_file('sha256', $migrationPath)),
-        'Checksum registrado não corresponde ao arquivo versionado.'
+        is_array($storedChecksums)
+            && hash_equals((string) $storedChecksums['checksum_sha256'], (string) hash_file('sha256', $migrationPath))
+            && is_string($storedChecksums['rollback_checksum_sha256'])
+            && hash_equals($storedChecksums['rollback_checksum_sha256'], (string) hash_file('sha256', $rollbackPath)),
+        'Checksums up/down registrados não correspondem ao par de arquivos versionados.'
     );
 
-    verifyChecksumDriftIsRejected($pdo);
+    verifyUpChecksumDriftIsRejected($pdo);
+    verifyDownChecksumDriftIsRejected($pdo);
 
     $patientId = 'qa-migration-smoke';
     $pdo->prepare('DELETE FROM telemetry_records WHERE patient_id = :patient_id')
@@ -215,7 +279,7 @@ try {
     $pdo->prepare('DELETE FROM telemetry_records WHERE patient_id = :patient_id')
         ->execute(['patient_id' => $patientId]);
 
-    echo "OK: migration, ledger/checksum, seis métricas, commit/rollback e PDO validados no MariaDB {$version}.\n";
+    echo "OK: migration, checksums up/down, seis métricas, commit/rollback e PDO validados no MariaDB {$version}.\n";
 } catch (Throwable $exception) {
     fwrite(STDERR, 'FAIL: ' . $exception::class . ': ' . $exception->getMessage() . "\n");
     exit(1);
