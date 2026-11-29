@@ -99,8 +99,8 @@ Tabela: **telemetry_records**
 
 **Notas de compatibilidade que precisam ser aprovadas:**
 
-1. O contrato atual exige identificadores não vazios, mas ainda não define comprimento máximo. A proposta usa até 128 caracteres para device_id e patient_id; isso precisa ser alinhado ao validador PHP e ao contrato antes da migration, para que o cliente receba erro de validação previsível em vez de erro SQL.
-2. DATETIME(6) suporta até seis casas fracionárias. O contrato exige ISO 8601 com fuso explícito, mas não limita explicitamente a precisão fracionária. A proposta é aceitar no máximo seis dígitos fracionários, preservar a precisão recebida e rejeitar precisão superior até que uma regra de arredondamento/truncamento seja aprovada. Nunca truncar silenciosamente.
+1. O contrato e o validador passam a propor formalmente o limite máximo de 128 caracteres Unicode para device_id e patient_id. A API rejeitará identificadores acima desse limite antes de qualquer persistência. O agente IoT deve confirmar que os identificadores emitidos pelo simulador respeitam a regra antes da aprovação final.
+2. DATETIME(6) suporta até seis casas fracionárias. O contrato e o validador passam a aceitar de zero a seis dígitos fracionários, preservando a precisão recebida e rejeitando sete ou mais dígitos. Não haverá arredondamento nem truncamento silencioso.
 3. unit será armazenada como SQL NULL quando não se aplica. Na projeção JSON de leitura, recomenda-se omitir unit para eventos, espelhando os exemplos do contrato de entrada.
 
 ## 5. Estratégia de armazenamento das seis métricas
@@ -231,10 +231,10 @@ CREATE TABLE telemetry_records (
 
     CONSTRAINT chk_telemetry_unit
         CHECK (
-            (metric = 'spo2' AND unit = '%')
-            OR (metric = 'heart_rate' AND unit = 'bpm')
-            OR (metric = 'temperature' AND unit = '°C')
-            OR (metric = 'blood_pressure' AND unit = 'mmHg')
+            (metric = 'spo2' AND unit IS NOT NULL AND unit = '%')
+            OR (metric = 'heart_rate' AND unit IS NOT NULL AND unit = 'bpm')
+            OR (metric = 'temperature' AND unit IS NOT NULL AND unit = '°C')
+            OR (metric = 'blood_pressure' AND unit IS NOT NULL AND unit = 'mmHg')
             OR (metric IN ('fall_sensor', 'panic_button') AND unit IS NULL)
         ),
 
@@ -242,20 +242,30 @@ CREATE TABLE telemetry_records (
         CHECK (
             (
                 metric IN ('spo2', 'heart_rate', 'temperature')
-                AND JSON_TYPE(value_json) IN ('INTEGER', 'DOUBLE')
+                AND COALESCE(JSON_TYPE(value_json), '') IN ('INTEGER', 'DOUBLE')
             )
             OR (
                 metric = 'blood_pressure'
                 AND JSON_TYPE(value_json) = 'OBJECT'
+                AND JSON_CONTAINS_PATH(
+                    value_json,
+                    'all',
+                    '$.systolic',
+                    '$.diastolic'
+                ) = 1
                 AND JSON_LENGTH(value_json) = 2
-                AND JSON_TYPE(JSON_EXTRACT(value_json, '$.systolic'))
-                    IN ('INTEGER', 'DOUBLE')
-                AND JSON_TYPE(JSON_EXTRACT(value_json, '$.diastolic'))
-                    IN ('INTEGER', 'DOUBLE')
+                AND COALESCE(
+                    JSON_TYPE(JSON_EXTRACT(value_json, '$.systolic')),
+                    ''
+                ) IN ('INTEGER', 'DOUBLE')
+                AND COALESCE(
+                    JSON_TYPE(JSON_EXTRACT(value_json, '$.diastolic')),
+                    ''
+                ) IN ('INTEGER', 'DOUBLE')
             )
             OR (
                 metric IN ('fall_sensor', 'panic_button')
-                AND JSON_TYPE(value_json) = 'BOOLEAN'
+                AND COALESCE(JSON_TYPE(value_json), '') = 'BOOLEAN'
             )
         )
 ) ENGINE=InnoDB
@@ -263,9 +273,11 @@ CREATE TABLE telemetry_records (
   COLLATE=utf8mb4_unicode_ci;
 ~~~
 
+As expressões das constraints foram escritas para evitar que unidade NULL ou caminhos JSON ausentes resultem em UNKNOWN/NULL aceito pelo MariaDB. O uso de COALESCE nas verificações de tipo transforma ausência de tipo em string vazia (e, portanto, FALSE); JSON_CONTAINS_PATH exige simultaneamente os dois componentes da pressão arterial.
+
 O DDL contém decisões deliberadamente explícitas e, portanto, sujeitas a revisão:
 
-- limites de 128 caracteres para IDs;
+- limites de 128 caracteres Unicode para IDs, também impostos no contrato e no validador PHP;
 - suporte apenas a schema_version = '1.0' nesta versão do schema;
 - unidade exata por métrica;
 - forma e tipo de value_json por métrica;
@@ -378,7 +390,9 @@ QA deverá validar em uma instância MariaDB da versão aprovada, não apenas po
 - execução repetida do runner sem reaplicar migration concluída;
 - rejeição de migration aplicada cujo checksum foi alterado;
 - inserção e recuperação de seis exemplos válidos;
-- rejeição de JSON inválido, tipo de valor incompatível, unidade incorreta e pressão sem as duas propriedades;
+- rejeição de JSON inválido e tipo de valor incompatível;
+- rejeição, diretamente no MariaDB, de unidade NULL e incorreta para cada métrica física; aceitação das unidades corretas e de unit NULL apenas para eventos;
+- rejeição, diretamente no MariaDB, de pressão sem systolic, sem diastolic, com propriedade extra ou componente string/boolean/null; aceitação apenas do objeto composto válido;
 - preservação de true/false, números inteiros/decimais e objeto de pressão na leitura;
 - conversão de timestamp com Z e offsets diferentes para o mesmo instante UTC;
 - preservação da precisão fracionária definida;
