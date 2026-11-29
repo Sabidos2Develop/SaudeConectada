@@ -9,6 +9,7 @@ use stdClass;
 final class TelemetryMessageValidator
 {
     private const SCHEMA_VERSION = '1.0';
+    private const MAX_IDENTIFIER_LENGTH = 128;
 
     /** @var list<string> */
     private const REQUIRED_FIELDS = [
@@ -130,6 +131,16 @@ final class TelemetryMessageValidator
 
         if (trim($value) === '') {
             $errors[] = $this->error($field, 'empty', 'O identificador não pode estar vazio.');
+            return;
+        }
+
+        // Count Unicode code points so the API limit matches VARCHAR(128), not UTF-8 bytes.
+        if (preg_match('/\\A.{1,' . self::MAX_IDENTIFIER_LENGTH . '}\\z/us', $value) !== 1) {
+            $errors[] = $this->error(
+                $field,
+                'too_long',
+                'O identificador deve conter no máximo 128 caracteres.'
+            );
         }
     }
 
@@ -153,7 +164,7 @@ final class TelemetryMessageValidator
     private function isValidIso8601WithTimezone(string $value): bool
     {
         if (preg_match(
-            '/\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})\z/',
+            '/\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})\z/',
             $value,
             $matches
         ) !== 1) {

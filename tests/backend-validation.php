@@ -49,6 +49,31 @@ $validPayloads = [
     ],
 ];
 
+$unicodeDeviceAtLimit = $validPayloads[0];
+$unicodeDeviceAtLimit['device_id'] = str_repeat('á', 128);
+$unicodePatientAtLimit = $validPayloads[0];
+$unicodePatientAtLimit['patient_id'] = str_repeat('ç', 128);
+
+$validPayloads[] = $unicodeDeviceAtLimit;
+$validPayloads[] = $unicodePatientAtLimit;
+
+$timestampFractions = [
+    '2026-11-17T17:48:29Z',
+    '2026-11-17T17:48:29.1Z',
+    '2026-11-17T17:48:29.123Z',
+    '2026-11-17T17:48:29.123456Z',
+    '2026-11-17T14:48:29.123456-03:00',
+];
+foreach ($timestampFractions as $timestamp) {
+    $payload = $validPayloads[0];
+    $payload['timestamp'] = $timestamp;
+    expect(
+        $validator->validate(payloadObject($payload))->isValid(),
+        'Timestamp com precisão permitida deve ser aceito: ' . $timestamp
+    );
+    $tests++;
+}
+
 foreach ($validPayloads as $index => $payload) {
     $result = $validator->validate(payloadObject($payload));
     expect($result->isValid(), 'Payload válido ' . ($index + 1) . ' foi rejeitado: ' . json_encode($result->errors()));
@@ -57,6 +82,10 @@ foreach ($validPayloads as $index => $payload) {
 }
 
 $invalidCases = [];
+
+$timestampTooPrecise = $validPayloads[0];
+$timestampTooPrecise['timestamp'] = '2026-11-17T17:48:29.1234567Z';
+$invalidCases[] = [$timestampTooPrecise, 'invalid_format', 'Timestamp com sete casas fracionárias deve ser rejeitado.'];
 $missingPatient = $validPayloads[0];
 unset($missingPatient['patient_id']);
 $invalidCases[] = [$missingPatient, 'required', 'Campo obrigatório ausente deve ser rejeitado.'];
@@ -68,6 +97,14 @@ $invalidCases[] = [$wrongVersion, 'unsupported_version', 'Versão incompatível 
 $emptyDevice = $validPayloads[0];
 $emptyDevice['device_id'] = '  ';
 $invalidCases[] = [$emptyDevice, 'empty', 'Identificador vazio deve ser rejeitado.'];
+
+$longDevice = $validPayloads[0];
+$longDevice['device_id'] = str_repeat('a', 129);
+$invalidCases[] = [$longDevice, 'too_long', 'Identificador com 129 caracteres deve ser rejeitado.'];
+
+$longPatient = $validPayloads[0];
+$longPatient['patient_id'] = str_repeat('p', 129);
+$invalidCases[] = [$longPatient, 'too_long', 'Identificador de paciente com 129 caracteres deve ser rejeitado.'];
 
 $unknownMetric = $validPayloads[0];
 $unknownMetric['metric'] = 'blood_glucose';
@@ -108,6 +145,22 @@ $invalidCases[] = [$pressureAsString, 'invalid_type', 'Pressão serializada como
 $pressureMissingDiastolic = $validPayloads[3];
 $pressureMissingDiastolic['value'] = (object) ['systolic' => 120];
 $invalidCases[] = [$pressureMissingDiastolic, 'required', 'Pressão sem componente diastólico deve ser rejeitada.'];
+
+$pressureMissingSystolic = $validPayloads[3];
+$pressureMissingSystolic['value'] = (object) ['diastolic' => 80];
+$invalidCases[] = [$pressureMissingSystolic, 'required', 'Pressão sem componente sistólico deve ser rejeitada.'];
+
+$pressureWithExtraField = $validPayloads[3];
+$pressureWithExtraField['value'] = (object) ['systolic' => 120, 'diastolic' => 80, 'mean' => 93];
+$invalidCases[] = [$pressureWithExtraField, 'unknown_field', 'Pressão com propriedade extra deve ser rejeitada.'];
+
+$pressureWithBoolean = $validPayloads[3];
+$pressureWithBoolean['value'] = (object) ['systolic' => true, 'diastolic' => 80];
+$invalidCases[] = [$pressureWithBoolean, 'invalid_type', 'Componente booleano da pressão deve ser rejeitado.'];
+
+$pressureWithNull = $validPayloads[3];
+$pressureWithNull['value'] = (object) ['systolic' => 120, 'diastolic' => null];
+$invalidCases[] = [$pressureWithNull, 'invalid_type', 'Componente nulo da pressão deve ser rejeitado.'];
 
 $pressureWithNumericString = $validPayloads[3];
 $pressureWithNumericString['value'] = (object) ['systolic' => '120', 'diastolic' => 80];

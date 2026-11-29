@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SaudeConectada\Backend\Application;
 use SaudeConectada\Backend\Http\CorsPolicy;
 use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
 
 require dirname(__DIR__) . '/backend/vendor/autoload.php';
 
@@ -15,8 +16,19 @@ function expectCors(bool $condition, string $message): void
     }
 }
 
+final class CorsTestTelemetryRepository implements TelemetryRepositoryInterface
+{
+    private int $nextId = 1;
+
+    public function persist(array $record): string
+    {
+        return (string) $this->nextId++;
+    }
+}
+
 $allowedOrigin = 'http://127.0.0.1:5500';
-$application = new Application(new CorsPolicy([$allowedOrigin]));
+$repository = new CorsTestTelemetryRepository();
+$application = new Application(new CorsPolicy([$allowedOrigin]), $repository);
 $payload = [
     'schema_version' => '1.0',
     'device_id' => 'smartband-01',
@@ -59,7 +71,7 @@ $allowedPost = $application->handle(new Request(
         'Accept' => 'application/json',
     ]
 ));
-expectCors($allowedPost->statusCode() === 202, 'POST válido de origem autorizada deve retornar HTTP 202.');
+expectCors($allowedPost->statusCode() === 201, 'POST válido de origem autorizada deve retornar HTTP 201.');
 expectCors($allowedPost->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Resposta real deve autorizar a origem exata.');
 expectCors($allowedPost->header('Vary') === 'Origin', 'Resposta real deve variar pelo cabeçalho Origin.');
 $tests++;
@@ -161,14 +173,14 @@ $curlLikePost = $application->handle(new Request(
     $body,
     ['Content-Type' => 'application/json']
 ));
-expectCors($curlLikePost->statusCode() === 202, 'POST sem Origin deve continuar funcionando.');
+expectCors($curlLikePost->statusCode() === 201, 'POST sem Origin deve continuar funcionando.');
 expectCors($curlLikePost->header('Access-Control-Allow-Origin') === null, 'Resposta sem Origin não deve incluir autorização CORS.');
 $tests++;
 
 // Environment configuration replaces the local development allowlist.
 $previousOrigins = getenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
 putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS=https://frontend.example.org');
-$environmentApplication = new Application(CorsPolicy::fromEnvironment());
+$environmentApplication = new Application(CorsPolicy::fromEnvironment(), $repository);
 $environmentResponse = $environmentApplication->handle(new Request(
     'POST',
     '/api/v1/telemetry',
@@ -178,7 +190,7 @@ $environmentResponse = $environmentApplication->handle(new Request(
         'Content-Type' => 'application/json',
     ]
 ));
-expectCors($environmentResponse->statusCode() === 202, 'Origem configurada por ambiente deve ser aceita.');
+expectCors($environmentResponse->statusCode() === 201, 'Origem configurada por ambiente deve ser aceita.');
 expectCors(
     $environmentResponse->header('Access-Control-Allow-Origin') === 'https://frontend.example.org',
     'Allowlist configurada por ambiente deve ser aplicada.'

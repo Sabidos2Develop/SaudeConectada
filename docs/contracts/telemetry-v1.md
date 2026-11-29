@@ -34,17 +34,18 @@ Todos os campos abaixo são obrigatórios, exceto `unit`, que é obrigatório ap
 | Campo | Tipo JSON | Obrigatório | Regra |
 |---|---|---:|---|
 | `schema_version` | string | Sim | Versão do contrato, atualmente `"1.0"` |
-| `device_id` | string | Sim | Identificador estável da SmartBand; não muda por sensor |
-| `patient_id` | string | Sim | Identificador fictício/anonimizado associado à medição |
+| `device_id` | string | Sim | Identificador estável da SmartBand; não muda por sensor; de 1 a 128 caracteres Unicode |
+| `patient_id` | string | Sim | Identificador fictício/anonimizado associado à medição; de 1 a 128 caracteres Unicode |
 | `metric` | string | Sim | Um dos códigos definidos na seção 4 |
 | `value` | number, object ou boolean | Sim | Tipo depende de `metric`; não converter tudo para string |
 | `unit` | string | Condicional | Unidade exigida para métricas quantitativas |
-| `timestamp` | string | Sim | Instante da medição em ISO 8601 com fuso explícito; preferir UTC (`Z`) |
+| `timestamp` | string | Sim | Instante da medição em ISO 8601 com fuso explícito; fração opcional de 1 a 6 dígitos; preferir UTC (`Z`) |
 
 ### Regras gerais
 
 - Rejeitar propriedades obrigatórias ausentes, tipos incompatíveis e valores não parseáveis.
-- Rejeitar `device_id` vazio e `patient_id` vazio.
+- Rejeitar `device_id` e `patient_id` vazios ou com mais de 128 caracteres Unicode. O limite é inclusivo: 128 é aceito; 129 é rejeitado pela API antes da persistência.
+- Rejeitar timestamps com mais de seis dígitos na parte fracionária. Não arredondar nem truncar silenciosamente; preservar a precisão recebida (até microssegundos) ao converter para UTC e persistir em `DATETIME(6)`.
 - O servidor deve validar o identificador do dispositivo contra os dispositivos autorizados/configurados; o valor enviado pelo cliente não é prova de autenticação.
 - Validar que `timestamp` seja uma data/hora ISO 8601 válida com timezone. Não aceitar data local ambígua.
 - Não confiar no relógio do dispositivo como horário de recebimento: a API deve registrar separadamente o instante de recebimento.
@@ -159,7 +160,8 @@ O contrato valida estrutura e tipo, não define faixas clínicas ou interpretaç
 - `value: "120/80"` para `blood_pressure`: string, deveria ser objeto com `systolic` e `diastolic`.
 - `value: 1` para `fall_sensor` ou `panic_button`: número, deveria ser boolean.
 - `unit` ausente para `spo2`, `heart_rate`, `temperature` ou `blood_pressure`.
-- `timestamp` sem timezone ou em formato inválido.
+- `timestamp` sem timezone, em formato inválido ou com sete ou mais dígitos fracionários.
+- `device_id` ou `patient_id` com mais de 128 caracteres Unicode.
 - `metric` não reconhecida ou `schema_version` incompatível.
 - `device_id` ou `patient_id` vazio.
 

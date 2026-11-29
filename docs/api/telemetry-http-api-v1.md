@@ -1,9 +1,9 @@
-# API HTTP — recebimento de telemetria v1
+# API HTTP — recebimento e persistência de telemetria v1
 
 - **Endpoint:** `POST /api/v1/telemetry`
 - **Contrato do payload:** SC-TELEMETRY v1.0
 - **Transporte:** HTTP + JSON direto, sem broker/intermediário
-- **Escopo:** Incremento 1 — receber e validar; não persistir
+- **Escopo:** Incrementos 1 e 2 — recebimento, validação e persistência MariaDB
 
 ## Requisição
 
@@ -16,16 +16,6 @@ O cliente deve enviar:
 
 O parâmetro `Content-Type` aceita parâmetros adicionais, como `charset=utf-8`.
 
-Exemplo:
-
-```http
-POST /api/v1/telemetry HTTP/1.1
-Content-Type: application/json
-Accept: application/json
-```
-
-O corpo deve seguir os campos, tipos, unidades e métricas definidos em [telemetry-v1.md](../contracts/telemetry-v1.md).
-
 ## CORS para o simulador no navegador
 
 A rota de telemetria aplica uma allowlist de origens exatas. No desenvolvimento local, quando nenhuma variável de ambiente é fornecida, são permitidas:
@@ -33,49 +23,36 @@ A rota de telemetria aplica uma allowlist de origens exatas. No desenvolvimento 
 - `http://127.0.0.1:5500`
 - `http://localhost:5500`
 
-O navegador pode enviar um preflight antes do POST JSON:
-
-```http
-OPTIONS /api/v1/telemetry HTTP/1.1
-Origin: http://127.0.0.1:5500
-Access-Control-Request-Method: POST
-Access-Control-Request-Headers: content-type
-```
-
-A resposta para um preflight permitido é `204 No Content`, com `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: POST`, `Access-Control-Allow-Headers: Content-Type, Accept`, `Access-Control-Max-Age: 600` e `Vary` adequado.
-
-A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula. Exemplo:
-
-```powershell
-$env:SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS = "https://app.exemplo.org"
-```
-
-Origem não permitida retorna HTTP 403 sem refletir o valor de `Origin`. Métodos e cabeçalhos não autorizados no preflight também são rejeitados. Não usar curingas como `*` para contornar a configuração.
+O navegador pode enviar um preflight `OPTIONS` antes do POST JSON. A resposta para um preflight permitido é `204 No Content`, com os cabeçalhos CORS documentados abaixo. Origem, método ou cabeçalho não autorizado é rejeitado. A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula.
 
 A política só se aplica a `/api/v1/telemetry`; requisições sem `Origin` (por exemplo, cURL) mantêm o comportamento HTTP existente. CORS é uma política de acesso do navegador e não autentica o dispositivo nem substitui HTTPS, credenciais ou autorização.
 
-Sirva o HTML do simulador por HTTP, em vez de abri-lo como `file://`. Para o fluxo local, use a origem `http://127.0.0.1:5500` e o endpoint `http://127.0.0.1:8080/api/v1/telemetry`.
+## Resposta de sucesso
 
-## Respostas
+### 201 Created — telemetria persistida
 
-### 202 Accepted — mensagem recebida e validada
-
-A API retorna 202 somente quando o corpo é JSON válido, é um objeto e passa por todas as regras estruturais do SC-TELEMETRY v1.0.
+A API retorna `201 Created` somente depois que a mensagem passa pela validação server-side e a transação PDO é confirmada pelo MariaDB.
 
 ```json
 {
-  "status": "accepted",
-  "message": "Telemetria recebida e validada. A persistência não está disponível neste incremento.",
-  "persisted": false,
-  "received_at": "2026-11-28T17:30:00Z"
+  "status": "created",
+  "message": "Telemetria validada e persistida.",
+  "persisted": true,
+  "record_id": "4821",
+  "received_at": "2026-11-29T17:30:00.123456Z"
 }
 ```
 
-- `received_at` é gerado pelo servidor em UTC e representa o instante de recebimento/processamento da requisição.
-- `timestamp` continua sendo o instante da medição informado pelo dispositivo.
-- `persisted: false` declara explicitamente que a mensagem não foi gravada em banco. O horário `received_at` também não é persistido nesta etapa.
+- `record_id` é o identificador interno, serializado como string decimal.
+- `received_at` é o instante de recebimento gerado pelo servidor em UTC.
+- O instante recebido do dispositivo (`timestamp`) é convertido para UTC antes de gravar em `measured_at_utc`.
+- O instante de recebimento é gravado separadamente em `received_at_utc`.
+- Ambos são armazenados em `DATETIME(6)`; a resposta inclui seis dígitos fracionários.
+- `persisted: true` só é informado depois de `PDO::commit()` confirmar a gravação.
 
-### Erros
+A pressão arterial é persistida em uma única linha, com `value_json` contendo `systolic` e `diastolic`. As métricas numéricas, o objeto composto e os eventos booleanos preservam seus tipos JSON.
+
+## Erros
 
 Todos os erros usam o envelope:
 
@@ -88,21 +65,23 @@ Todos os erros usam o envelope:
 }
 ```
 
-Em erros de validação, o objeto `error` também inclui `details`, uma lista de itens com `field`, `code` e `message`, sem reproduzir os valores enviados pelo dispositivo.
+Em erros de validação, `error` também inclui `details`, uma lista de itens com `field`, `code` e `message`, sem reproduzir os valores enviados pelo dispositivo.
 
 | HTTP | Código | Quando ocorre |
 |---:|---|---|
-| 400 | `invalid_json` | Corpo não contém JSON válido |
-| 400 | `invalid_payload` | Raiz JSON não é um objeto |
-| 400 | `cors_origin_required` / `invalid_cors_preflight` | Preflight sem origem ou método solicitado |
+| 400 | `invalid_json` / `invalid_payload` / `cors_origin_required` / `invalid_cors_preflight` | JSON malformado, raiz diferente de objeto ou preflight inválido |
 | 403 | `cors_origin_not_allowed` / `cors_header_not_allowed` | Origem ou cabeçalho solicitado fora da allowlist |
 | 404 | `route_not_found` | Caminho não registrado |
-| 405 | `method_not_allowed` / `cors_method_not_allowed` | Método não permitido na rota ou no preflight; inclui `Allow` quando aplicável |
+| 405 | `method_not_allowed` / `cors_method_not_allowed` | Método não permitido; inclui `Allow` quando aplicável |
 | 415 | `unsupported_media_type` | Content-Type ausente ou diferente de `application/json` |
-| 422 | `telemetry_validation_failed` | Objeto JSON válido, mas incompatível com o contrato |
-| 500 | `internal_server_error` | Falha inesperada; detalhes internos não são enviados ao cliente |
+| 422 | `telemetry_validation_failed` | Objeto incompatível com SC-TELEMETRY v1.0 |
+| 503 | `persistence_unavailable` | Não foi possível estabelecer conexão com MariaDB |
+| 500 | `persistence_failed` | INSERT ou commit não foi confirmado |
+| 500 | `internal_server_error` | Falha interna inesperada |
 
-### Exemplo de erro de validação
+Em respostas 503 ou 500 a API **não** informa `persisted: true` nem um `record_id`. A aplicação não devolve DSN, usuário, senha, stack trace ou mensagem interna do driver ao cliente. Uma falha de persistência nunca deve ser interpretada como sucesso.
+
+## Exemplo de erro de validação
 
 ```json
 {
@@ -120,9 +99,9 @@ Em erros de validação, o objeto `error` também inclui `details`, uma lista de
 }
 ```
 
-## Exemplo de teste manual
+## Teste manual
 
-Com o servidor de desenvolvimento em execução na pasta `backend/`:
+Com MariaDB iniciado, migrations aplicadas e API em execução:
 
 ```bash
 curl -i -X POST http://127.0.0.1:8080/api/v1/telemetry \
@@ -139,14 +118,14 @@ curl -i -X POST http://127.0.0.1:8080/api/v1/telemetry \
   }'
 ```
 
-Uma mensagem conforme o contrato deve retornar HTTP 202, com `persisted: false`.
+Com conexão e schema válidos, a resposta esperada é HTTP 201, com `persisted: true` e `record_id`. Em caso de indisponibilidade do banco, a resposta é HTTP 503 e não afirma que os dados foram salvos.
 
-## Limites de segurança e escopo
+## Segurança e limites de escopo
 
-- A rota não implementa autenticação do dispositivo nem autorização por cadastro. O valor de `device_id` não comprova a identidade de quem enviou a requisição.
-- Utilize o endpoint somente em ambiente local ou controlado. Não o exponha publicamente sem definir e implementar autenticação, HTTPS e controles operacionais.
-- A API não conecta ao MariaDB nem persiste a telemetria ou `received_at` no Incremento 1.
+- O endpoint ainda não implementa autenticação do dispositivo nem autorização por cadastro. O valor de `device_id` não comprova a identidade de quem enviou a requisição.
+- Utilize o endpoint somente em ambiente local ou controlado. Não o exponha publicamente sem implementar os controles da Issue #25, incluindo autenticação/autorização, HTTPS e proteção operacional.
+- O banco não deve ser acessado diretamente pelo simulador ou frontend; apenas pela API PHP.
 - Não há fila ou broker intermediário.
 - Não há limites clínicos, diagnósticos ou regras de alerta.
-- Timeout, retentativas, idempotência, limites de corpo/frequência e autenticação/autorização do dispositivo permanecem pendentes antes de qualquer exposição externa e estão rastreados na Issue #25. A configuração CORS local e o preflight foram implementados e o teste ponta a ponta no navegador foi concluído, conforme evidências das Issues #8 e #19 e das PRs #20 e #21.
-- O corpo da requisição não é escrito nos logs. Erros inesperados são tratados pelo ponto de entrada HTTP sem expor stack trace ou segredos.
+- Timeout, retentativas, idempotência e limites de corpo/frequência permanecem sujeitos à evolução e revisão de segurança.
+- O corpo da requisição não é escrito nos logs. Erros inesperados não expõem stack trace ou segredos.
