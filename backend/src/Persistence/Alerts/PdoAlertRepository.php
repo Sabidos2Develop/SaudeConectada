@@ -13,6 +13,7 @@ use Throwable;
 final class PdoAlertRepository implements AlertRepositoryInterface
 {
     private const PROCESSOR_LOCK = 'saude_conectada_alerts_processor';
+    private const TELEMETRY_WRITE_LOCK = 'saude_conectada_telemetry_write';
 
     public function __construct(private PDO $pdo)
     {
@@ -32,70 +33,120 @@ final class PdoAlertRepository implements AlertRepositoryInterface
     }
 
     /**
-     * Initializes a rule cursor at the current maximum telemetry ID. This intentionally
-     * avoids an implicit historical backfill on first activation.
+     * Initializes a rule cursor at a commit-safe telemetry boundary. The shared
+     * writer lock ensures no transaction can hold an allocated-but-uncommitted
+     * telemetry ID while MAX(id) is captured.
      *
      * @param array{rule:array<string,mixed>,snapshot:array<string,mixed>,sha256:string,path:string} $loadedRule
      */
     public function initializeCursor(array $loadedRule): string
     {
-        $rule = $loadedRule['rule'];
-        $this->pdo->beginTransaction();
+        $this->acquireTelemetryWriteBarrier(10);
         try {
-            $select = $this->pdo->prepare(
-                'SELECT rule_sha256, last_processed_record_id
-                 FROM alert_rule_cursors
-                 WHERE rule_id = :rule_id AND rule_version = :rule_version
-                 FOR UPDATE'
-            );
-            $select->execute([
-                'rule_id' => $rule['rule_id'],
-                'rule_version' => $rule['version'],
-            ]);
-            $cursor = $select->fetch(PDO::FETCH_ASSOC);
+            $rule = $loadedRule['rule'];
+            $this->pdo->beginTransaction();
+            try {
+                $select = $this->pdo->prepare(
+                    'SELECT rule_sha256, last_processed_record_id
+                     FROM alert_rule_cursors
+                     WHERE rule_id = :rule_id AND rule_version = :rule_version
+                     FOR UPDATE'
+                );
+                $select->execute([
+                    'rule_id' => $rule['rule_id'],
+                    'rule_version' => $rule['version'],
+                ]);
+                $cursor = $select->fetch(PDO::FETCH_ASSOC);
 
-            if (is_array($cursor)) {
-                if (!hash_equals((string) $cursor['rule_sha256'], $loadedRule['sha256'])) {
-                    throw new RuntimeException('Hash da regra diverge do cursor persistido: ' . $rule['rule_id'] . '@' . $rule['version']);
+                if (is_array($cursor)) {
+                    if (!hash_equals((string) $cursor['rule_sha256'], $loadedRule['sha256'])) {
+                        throw new RuntimeException('Hash da regra diverge do cursor persistido: ' . $rule['rule_id'] . '@' . $rule['version']);
+                    }
+                    $this->pdo->commit();
+                    return (string) $cursor['last_processed_record_id'];
                 }
-                $this->pdo->commit();
-                return (string) $cursor['last_processed_record_id'];
-            }
 
-            $maximum = (string) $this->pdo->query(
+                $maximum = (string) $this->pdo->query(
+                    'SELECT COALESCE(MAX(id), 0) FROM telemetry_records'
+                )->fetchColumn();
+
+                $insert = $this->pdo->prepare(
+                    'INSERT INTO alert_rule_cursors (
+                        rule_id, rule_version, rule_sha256, last_processed_record_id,
+                        created_at_utc, updated_at_utc
+                    ) VALUES (
+                        :rule_id, :rule_version, :rule_sha256, :last_id,
+                        UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+                    )'
+                );
+                $insert->execute([
+                    'rule_id' => $rule['rule_id'],
+                    'rule_version' => $rule['version'],
+                    'rule_sha256' => $loadedRule['sha256'],
+                    'last_id' => $maximum,
+                ]);
+                $this->pdo->commit();
+                return $maximum;
+            } catch (Throwable $exception) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $exception;
+            }
+        } finally {
+            $this->releaseTelemetryWriteBarrier();
+        }
+    }
+
+    /**
+     * Captures a committed high-water mark while all supported telemetry writers
+     * are excluded. New writes after release necessarily receive a higher ID.
+     */
+    public function captureTelemetryHighWaterMark(int $timeoutSeconds = 10): string
+    {
+        $this->acquireTelemetryWriteBarrier($timeoutSeconds);
+        try {
+            return (string) $this->pdo->query(
                 'SELECT COALESCE(MAX(id), 0) FROM telemetry_records'
             )->fetchColumn();
+        } finally {
+            $this->releaseTelemetryWriteBarrier();
+        }
+    }
 
-            $insert = $this->pdo->prepare(
-                'INSERT INTO alert_rule_cursors (
-                    rule_id, rule_version, rule_sha256, last_processed_record_id,
-                    created_at_utc, updated_at_utc
-                ) VALUES (
-                    :rule_id, :rule_version, :rule_sha256, :last_id,
-                    UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-                )'
-            );
-            $insert->execute([
-                'rule_id' => $rule['rule_id'],
-                'rule_version' => $rule['version'],
-                'rule_sha256' => $loadedRule['sha256'],
-                'last_id' => $maximum,
-            ]);
-            $this->pdo->commit();
-            return $maximum;
-        } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $exception;
+    private function acquireTelemetryWriteBarrier(int $timeoutSeconds): void
+    {
+        if ($timeoutSeconds < 0 || $timeoutSeconds > 60) {
+            throw new \InvalidArgumentException('O timeout da barreira de escrita deve estar entre 0 e 60 segundos.');
+        }
+
+        $statement = $this->pdo->prepare('SELECT GET_LOCK(:lock_name, :timeout_seconds)');
+        $statement->execute([
+            'lock_name' => self::TELEMETRY_WRITE_LOCK,
+            'timeout_seconds' => $timeoutSeconds,
+        ]);
+        if ((int) $statement->fetchColumn() !== 1) {
+            throw new RuntimeException('Não foi possível obter a barreira de escrita de telemetria; o limite de processamento não foi capturado.');
+        }
+    }
+
+    private function releaseTelemetryWriteBarrier(): void
+    {
+        try {
+            $statement = $this->pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
+            $statement->execute(['lock_name' => self::TELEMETRY_WRITE_LOCK]);
+        } catch (Throwable) {
+            // The connection close also releases the MariaDB advisory lock.
         }
     }
 
     /** @return list<array<string,mixed>> */
-    public function fetchTelemetryBatch(string $metric, string $afterId, int $limit): array
+    public function fetchTelemetryBatch(string $metric, string $afterId, string $throughId, int $limit): array
     {
         if (!in_array($metric, ['spo2', 'heart_rate', 'temperature', 'blood_pressure', 'fall_sensor', 'panic_button'], true)
             || preg_match('/\A[0-9]+\z/', $afterId) !== 1
+            || preg_match('/\A[0-9]+\z/', $throughId) !== 1
+            || self::compareDecimalIds($throughId, $afterId) < 0
             || $limit < 1 || $limit > 500) {
             throw new RuntimeException('Parâmetros inválidos para leitura do lote de telemetria.');
         }
@@ -104,12 +155,15 @@ final class PdoAlertRepository implements AlertRepositoryInterface
             'SELECT id, schema_version, device_id, patient_id, metric, value_json,
                     unit, measured_at_utc, received_at_utc
              FROM telemetry_records
-             WHERE metric = :metric AND id > CAST(:after_id AS UNSIGNED)
+             WHERE metric = :metric
+               AND id > CAST(:after_id AS UNSIGNED)
+               AND id <= CAST(:through_id AS UNSIGNED)
              ORDER BY id ASC
              LIMIT :batch_limit'
         );
         $statement->bindValue(':metric', $metric, PDO::PARAM_STR);
         $statement->bindValue(':after_id', $afterId, PDO::PARAM_STR);
+        $statement->bindValue(':through_id', $throughId, PDO::PARAM_STR);
         $statement->bindValue(':batch_limit', $limit, PDO::PARAM_INT);
         $statement->execute();
 
@@ -118,7 +172,7 @@ final class PdoAlertRepository implements AlertRepositoryInterface
             try {
                 $value = json_decode((string) $row['value_json'], true, 512, JSON_THROW_ON_ERROR);
             } catch (\JsonException $exception) {
-                throw new RuntimeException('JSON persistido inválido na telemetria ID ' . (string) $row['id'] . '.', 0, $exception);
+                throw new InvalidPersistedTelemetryException((string) $row['id'], $exception);
             }
             $rows[] = [
                 'id' => (string) $row['id'],
@@ -223,10 +277,20 @@ final class PdoAlertRepository implements AlertRepositoryInterface
             }
 
             foreach ($evaluations as $evaluation) {
-                if (($evaluation['triggered'] ?? false) === true) {
+                if (($evaluation['triggered'] ?? false) !== true) {
+                    continue;
+                }
+                try {
                     $result = $this->upsertAlert($evaluation);
                     $counts[$result['created'] ? 'created' : 'updated']++;
                     $counts['evidence_added'] += $result['evidence_added'];
+                } catch (Throwable $exception) {
+                    throw new AlertProcessingException(
+                        (string) $rule['rule_id'],
+                        (string) $rule['version'],
+                        isset($evaluation['anchor_id']) ? (string) $evaluation['anchor_id'] : null,
+                        $exception
+                    );
                 }
             }
 
