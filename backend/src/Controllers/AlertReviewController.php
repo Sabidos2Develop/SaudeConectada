@@ -38,7 +38,7 @@ final class AlertReviewController
         } catch (JsonException) {
             return $this->invalid('Corpo JSON inválido.');
         }
-        if (!$decoded instanceof \\stdClass) {
+        if (!is_object($decoded) || get_class($decoded) !== 'stdClass') {
             return $this->invalid('O corpo deve ser um objeto JSON.');
         }
         $body = get_object_vars($decoded);
@@ -61,7 +61,7 @@ final class AlertReviewController
         }
 
         $actorId = $this->accessContext->authenticatedActorId();
-        if ($actorId === null || trim($actorId) === '') {
+        if ($actorId === null || trim($actorId) === '' || preg_match('/\A.{1,128}\z/us', $actorId) !== 1) {
             return Response::json([
                 'error' => ['code' => 'unauthenticated', 'message' => 'Autenticação obrigatória.'],
             ], 401);
@@ -77,6 +77,11 @@ final class AlertReviewController
                 return Response::json([
                     'error' => ['code' => 'alert_not_found', 'message' => 'Alerta não encontrado.'],
                 ], 404);
+            }
+            if (!$this->accessContext->canReviewAlerts((string) $current['patient_id'])) {
+                return Response::json([
+                    'error' => ['code' => 'alert_review_forbidden', 'message' => 'O solicitante não possui permissão para revisar alertas deste paciente.'],
+                ], 403);
             }
 
             $updated = $repository->reviewAlert(

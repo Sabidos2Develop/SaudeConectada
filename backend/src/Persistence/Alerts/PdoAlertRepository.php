@@ -350,13 +350,15 @@ final class PdoAlertRepository implements AlertRepositoryInterface
             $update = $this->pdo->prepare(
                 'UPDATE alerts
                  SET last_observed_at_utc = GREATEST(last_observed_at_utc, :last_observed),
-                     matched_occurrences = GREATEST(matched_occurrences, :matched_occurrences),
+                     matched_occurrences = :matched_occurrences,
+                     condition_json = :condition_json,
                      updated_at_utc = :updated_at
                  WHERE id = CAST(:alert_id AS UNSIGNED)'
             );
             $update->execute([
                 'last_observed' => $this->toSqlTime($evaluation['observed']['last']),
                 'matched_occurrences' => $evaluation['condition']['matched_occurrences'],
+                'condition_json' => json_encode($evaluation['condition'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
                 'updated_at' => $now,
                 'alert_id' => $alertId,
             ]);
@@ -548,6 +550,12 @@ final class PdoAlertRepository implements AlertRepositoryInterface
         string $justification,
         ?string $notes
     ): array {
+        if (trim($actorId) === '' || preg_match('/\A.{1,128}\z/us', $actorId) !== 1
+            || trim($justification) === '' || strlen($justification) > 2000
+            || ($notes !== null && strlen($notes) > 5000)) {
+            throw new AlertTransitionException('Identidade do responsável e justificativa são obrigatórias; limites de texto excedidos.');
+        }
+
         $allowed = [
             'awaiting_human_review' => ['acknowledged'],
             'acknowledged' => ['under_review'],

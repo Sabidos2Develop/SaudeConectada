@@ -24,6 +24,7 @@ final class FakeAlertAccessContext implements AlertAccessContextInterface
     }
     public function authenticatedActorId(): ?string { return $this->actor; }
     public function canAccessPatient(string $patientId): bool { return $this->allowed && $patientId === 'patient-demo'; }
+    public function canReviewAlerts(string $patientId): bool { return $this->allowed && $patientId === 'patient-demo'; }
 }
 
 final class FakeAlertRepository implements AlertRepositoryInterface
@@ -161,6 +162,28 @@ $reviewResult = json_decode($review->body(), true, 512, JSON_THROW_ON_ERROR);
 alertApiExpect($review->statusCode() === 200, 'Revisão com identidade autenticada deve retornar HTTP 200.');
 alertApiExpect($repo->reviewActor === 'user-reviewer-01', 'Ator deve vir do contexto autenticado, não do cliente.');
 alertApiExpect($reviewResult['data']['history'][0]['actor_id'] === 'user-reviewer-01', 'Trilha de auditoria deve identificar o ator autenticado.');
+$tests++;
+
+$readOnlyContext = new class implements AlertAccessContextInterface {
+    public function authenticatedActorId(): ?string { return 'user-read-only'; }
+    public function canAccessPatient(string $patientId): bool { return $patientId === 'patient-demo'; }
+    public function canReviewAlerts(string $patientId): bool { return false; }
+};
+$readOnlyApp = new Application(
+    alertAccessContext: $readOnlyContext,
+    alertRepositoryFactory: static fn (): AlertRepositoryInterface => $repo
+);
+$readOnlyReview = $readOnlyApp->handle(new Request(
+    'POST',
+    '/api/v1/alerts/review',
+    json_encode([
+        'alert_id' => '9007199254740993',
+        'target_status' => 'acknowledged',
+        'justification' => 'Tentativa de revisão sem permissão.',
+    ], JSON_THROW_ON_ERROR),
+    ['Content-Type' => 'application/json']
+));
+alertApiExpect($readOnlyReview->statusCode() === 403, 'Usuário com leitura, mas sem permissão de revisão, deve receber HTTP 403.');
 $tests++;
 
 $forgedActor = $app->handle(new Request(

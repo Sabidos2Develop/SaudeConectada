@@ -11,4 +11,7 @@ interface AlertAccessContextInterface
 
     /** Verifies patient scope using server-side authenticated context. */
     public function canAccessPatient(string $patientId): bool;
+
+    /** Verifies that the authenticated principal may perform human alert review. */
+    public function canReviewAlerts(string $patientId): bool;
 }

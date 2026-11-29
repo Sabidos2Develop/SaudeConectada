@@ -15,4 +15,9 @@ final class AnonymousAlertAccessContext implements AlertAccessContextInterface
     {
         return false;
     }
+
+    public function canReviewAlerts(string $patientId): bool
+    {
+        return false;
+    }
 }
