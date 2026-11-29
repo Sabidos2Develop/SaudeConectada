@@ -54,12 +54,13 @@ try {
     exit(0);
 } catch (AlertProcessingException $exception) {
     // IDs identify the failing item without leaking payload, PHI, credentials or driver text.
+    $cause = $exception->getPrevious();
     error_log(sprintf(
         '[Saude Conectada Alerts] processing_failed rule_id=%s rule_version=%s telemetry_record_id=%s exception=%s',
         $exception->ruleId,
         $exception->ruleVersion,
         $exception->telemetryRecordId ?? 'unavailable',
-        $exception->getPrevious()::class
+        $cause === null ? 'unknown' : get_class($cause)
     ));
     fwrite(STDERR, "Processamento interrompido; corrija o registro identificado e execute novamente para retomar o lote.\n");
     exit(1);

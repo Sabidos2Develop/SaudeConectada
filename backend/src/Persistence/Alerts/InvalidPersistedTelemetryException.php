@@ -10,7 +10,7 @@ use Throwable;
 final class InvalidPersistedTelemetryException extends RuntimeException
 {
     public function __construct(
-        public readonly string $telemetryRecordId,
+        public string $telemetryRecordId,
         Throwable $previous
     ) {
         parent::__construct('Registro de telemetria persistido contém JSON inválido.', 0, $previous);
