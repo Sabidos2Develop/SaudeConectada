@@ -15,7 +15,7 @@ use Throwable;
 
 final class TelemetryHistoryController
 {
-    private const ALLOWED_PARAMETERS = ['patient_id', 'from', 'to', 'metric', 'page', 'per_page'];
+    private const ALLOWED_PARAMETERS = ['patient_id', 'device_id', 'from', 'to', 'metric', 'page', 'per_page'];
     private const ALLOWED_METRICS = [
         'spo2',
         'heart_rate',
@@ -76,6 +76,15 @@ final class TelemetryHistoryController
                 $this->addError($errors, 'patient_id', 'empty', 'O identificador do paciente não pode estar vazio.');
             } elseif (preg_match('/\A.{1,128}\z/us', $patientId) !== 1) {
                 $this->addError($errors, 'patient_id', 'invalid_length', 'O identificador do paciente deve ter no máximo 128 caracteres Unicode.');
+            }
+        }
+
+        $deviceId = $single['device_id'] ?? null;
+        if ($deviceId !== null) {
+            if (trim($deviceId) === '') {
+                $this->addError($errors, 'device_id', 'empty', 'O identificador do dispositivo não pode estar vazio.');
+            } elseif (preg_match('/\A.{1,128}\z/us', $deviceId) !== 1) {
+                $this->addError($errors, 'device_id', 'invalid_length', 'O identificador do dispositivo deve ter no máximo 128 caracteres Unicode.');
             }
         }
 
@@ -170,6 +179,7 @@ final class TelemetryHistoryController
                 $fromUtc,
                 $toUtc,
                 $metric,
+                $deviceId,
                 $perPage,
                 $offset
             );
