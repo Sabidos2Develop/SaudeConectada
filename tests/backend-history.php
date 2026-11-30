@@ -105,7 +105,7 @@ final class HistoryFailedRepository implements TelemetryRepositoryInterface
         return '1';
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         throw new TelemetryQueryException('query failed');
     }
