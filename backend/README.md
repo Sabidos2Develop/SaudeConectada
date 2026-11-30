@@ -163,7 +163,7 @@ A API injeta `AlertAccessContextInterface` e exige identidade autenticada + perm
 
 ### Roteiro da demonstração ponta a ponta
 
-O fluxo local completo — SmartBand → telemetria persistida → processamento SC-ALERTS → consulta de evidências → revisão humana → reinício MariaDB → deduplicação — está descrito em [docs/runbooks/incremento-3-e2e.md](../docs/runbooks/incremento-3-e2e.md). O roteiro usa exclusivamente dados sintéticos e um contexto de identidade de teste limitado ao loopback; não altera o contexto anônimo padrão da API e não substitui a Issue #25.
+O fluxo local completo — SmartBand → telemetria persistida → processamento SC-ALERTS → consulta de evidências → revisão humana → reinício MariaDB → deduplicação — está descrito em [docs/runbooks/incremento-3-e2e.md](../docs/runbooks/incremento-3-e2e.md). A execução foi concluída em 30/11/2026 com dados sintéticos, aprovada independentemente pelo QA e registrada na [Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52); a preparação/runbook foi integrada pela [PR #57](https://github.com/Sabidos2Develop/SaudeConectada/pull/57). O roteiro usa um contexto de identidade de teste limitado ao loopback; não altera o contexto anônimo padrão da API e não substitui a Issue #25. A demonstração local está concluída, mas autenticação/autorização real e liberação externa continuam bloqueadas até a conclusão da [Issue #25](https://github.com/Sabidos2Develop/SaudeConectada/issues/25).
 
 ## Segurança e limites
 
