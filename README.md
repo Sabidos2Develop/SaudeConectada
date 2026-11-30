@@ -39,12 +39,13 @@ Um único simulador reúne medições dos diferentes sensores e envia cada medi�
 
 - [Simulador SmartBand](iot/simulator/simulador-smartband.html)
 - [Instruções de execução](iot/simulator/README.md)
+- [Roteiro de demonstração ponta a ponta do Incremento 3](docs/runbooks/incremento-3-e2e.md)
 
 ## Incrementos
 
 1. Comunicação e coleta de dados — concluído.
 2. Persistência e histórico — concluído.
-3. Acompanhamento e alertas determinísticos — em execução planejada.
+3. Acompanhamento e alertas determinísticos — implementação integrada; demonstração ponta a ponta em validação na Issue #52.
 4. Aplicação e indicadores.
 5. Inteligência Artificial.
 6. Segurança, auditoria e avaliação.
@@ -63,7 +64,7 @@ Um único simulador reúne medições dos diferentes sensores e envia cada medi�
 
 - **Incremento 1 — Comunicação e recebimento de telemetria:** concluído. O simulador e a API foram integrados e validados.
 - **Incremento 2 — Persistência e histórico:** concluído. MariaDB 11.4, migrations, persistência das seis métricas e consulta paginada do histórico foram integrados. A execução local ponta a ponta foi concluída com sucesso na [Issue #44](https://github.com/Sabidos2Develop/SaudeConectada/issues/44).
-- **Incremento 3 — Acompanhamento e alertas determinísticos:** planejamento aprovado e execução organizada na [Issue #53](https://github.com/Sabidos2Develop/SaudeConectada/issues/53). O contrato SC-ALERTS v1.0 e a decisão DEC-003 definem motor PHP, regras JSON versionadas, processamento por comando em lotes, persistência de alertas/evidências e revisão humana.
+- **Incremento 3 — Acompanhamento e alertas determinísticos:** motor PHP, persistência de alertas/evidências/histórico, processamento em lotes, API paginada e revisão humana integrados pela [PR #55](https://github.com/Sabidos2Develop/SaudeConectada/pull/55). A demonstração local ponta a ponta permanece em validação na [Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52); o planejamento original está na [Issue #53](https://github.com/Sabidos2Develop/SaudeConectada/issues/53).
 - **Segurança pré-publicação:** autenticação/autorização, isolamento por paciente, HTTPS e controles operacionais continuam obrigatórios e estão acompanhados na [Issue #25](https://github.com/Sabidos2Develop/SaudeConectada/issues/25).
 
 Consulte as [Issues do repositório](https://github.com/Sabidos2Develop/SaudeConectada/issues) para acompanhar tarefas, dependências e andamento.
