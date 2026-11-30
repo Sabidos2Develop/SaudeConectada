@@ -222,7 +222,11 @@ try {
     echo "OK: HTTP GET -> Application -> PDO -> MariaDB; filtros, paginação, BIGINT, tipos JSON, intervalo e SQL parametrizado validados.\n";
 } finally {
     $cleanup = $pdo->prepare(
-        'DELETE FROM telemetry_records WHERE device_id = :device_id'
+        'DELETE FROM telemetry_records
+         WHERE device_id IN (:device_id, :other_device_id)'
     );
-    $cleanup->execute([':device_id' => $deviceId]);
+    $cleanup->execute([
+        ':device_id' => $deviceId,
+        ':other_device_id' => 'qa-history-device-other-' . $token,
+    ]);
 }
