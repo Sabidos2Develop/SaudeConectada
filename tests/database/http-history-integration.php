@@ -43,6 +43,7 @@ try {
             'value_json' => '{"systolic":120,"diastolic":80}',
             'unit' => 'mmHg',
             'patient_id' => $patientId,
+            'device_id' => 'qa-history-device-other-' . $token,
             'measured_at_utc' => $measuredAt,
         ],
         [
@@ -71,7 +72,7 @@ try {
     foreach ($fixtures as $fixture) {
         $insertedIds[] = $repository->persist([
             'schema_version' => '1.0',
-            'device_id' => $deviceId,
+            'device_id' => $fixture['device_id'] ?? $deviceId,
             'patient_id' => $fixture['patient_id'],
             'metric' => $fixture['metric'],
             'value_json' => $fixture['value_json'],
@@ -123,6 +124,15 @@ try {
     expectHistoryIntegration(
         array_column($secondBody['data'], 'id') === [$insertedIds[0]],
         'Página seguinte deve recuperar o próximo registro sem repetir a página anterior.'
+    );
+
+    $deviceParameters = $baseParameters + ['device_id' => $deviceId];
+    $deviceResponse = $application->handle($makeRequest($deviceParameters));
+    $deviceBody = json_decode($deviceResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration($deviceResponse->statusCode() === 200, 'Filtro real por device_id deve retornar HTTP 200.');
+    expectHistoryIntegration(
+        $deviceBody['pagination']['total'] === 2,
+        'COUNT real deve considerar device_id junto aos demais filtros.'
     );
 
     $metricParameters = $baseParameters + ['metric' => 'spo2'];
