@@ -13,12 +13,13 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 - [Execução de migrations, versionamento e rollback](../backend/database/migrations/README.md)
 - [Registro de decisões técnicas](decisions/README.md)
 - [Roteiro de demonstração ponta a ponta do Incremento 3 — Issue #52](runbooks/incremento-3-e2e.md)
+- [Passagem técnica para o Incremento 4](increments/incremento-4-handoff.md)
 
 ## Estado dos incrementos
 
 - **Incremento 1 — Comunicação e coleta de dados:** concluído.
 - **Incremento 2 — Persistência e histórico:** concluído; fluxo local ponta a ponta comprovado na Issue #44.
-- **Incremento 3 — Acompanhamento e alertas determinísticos:** implementação integrada pela PR #55; demonstração ponta a ponta local e aprovação independente do QA estão pendentes na Issue #52.
+- **Incremento 3 — Acompanhamento e alertas determinísticos:** concluído em ambiente local/controlado com dados sintéticos. Backend integrado pela [PR #55](https://github.com/Sabidos2Develop/SaudeConectada/pull/55), QA independente aprovado pela [PR #56](https://github.com/Sabidos2Develop/SaudeConectada/pull/56) e demonstração ponta a ponta aprovada pela [PR #57](https://github.com/Sabidos2Develop/SaudeConectada/pull/57). Evidências e encerramento: [Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52). Consulte a passagem técnica para o Incremento 4.
 
 ## Segurança
 

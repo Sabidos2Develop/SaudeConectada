@@ -4,7 +4,7 @@
 - **PR:** [#57](https://github.com/Sabidos2Develop/SaudeConectada/pull/57)
 - **Contratos:** SC-TELEMETRY v1.0 e SC-ALERTS v1.0
 - **Ambiente validado:** desenvolvimento local, MariaDB 11.4 existente na porta 3307 e dados exclusivamente sintéticos
-- **Estado deste documento:** roteiro alinhado ao ambiente local efetivamente utilizado. A execução de 30/11/2026 foi registrada na Issue #52; a aprovação independente do QA continua pendente.
+- **Estado deste documento:** roteiro executado em 30/11/2026, com dados sintéticos e MariaDB existente na porta 3307. Evidências locais publicadas na Issue #52, QA aprovado e Issue #52 encerrada após integração da [PR #57](https://github.com/Sabidos2Develop/SaudeConectada/pull/57).
 
 ## 1. Limites de segurança e escopo
 
@@ -240,7 +240,11 @@ As respostas finais registradas foram HTTP 200, **total=1**, alerta **ID 1** no 
 
 ## 11. Evidências e aceite da Issue #52
 
-As evidências sanitizadas da execução de 30/11/2026 estão registradas em comentário na [Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52). O registro distingue resultados efetivamente apresentados no terminal/respostas HTTP de informações contextuais resumidas. Não inclui senhas, tokens ou dados reais.
+As evidências sanitizadas da execução de 30/11/2026 estão registradas no [comentário E2E da Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52#issuecomment-7283445500). O registro distingue resultados efetivamente apresentados no terminal/respostas HTTP de informações contextuais resumidas. Não inclui senhas, tokens ou dados reais.
+
+### Aceite registrado
+
+A demonstração ponta a ponta foi aprovada independentemente pelo QA na [review APPROVED da PR #57](https://github.com/Sabidos2Develop/SaudeConectada/pull/57#pullrequestreview-6115474982). A PR #57 foi integrada à `main` no commit `8f7b5efff97b4a7f956fae68959c951a1aa50b97`, e a Issue #52 foi encerrada como concluída. O aceite cobre o ambiente local/controlado e dados sintéticos; não equivale à conclusão da Issue #25 nem autoriza exposição pública ou uso de dados reais.
 
 Para novas execuções, registrar:
 1. Versão MariaDB 11.4.x, estado do container existente e publicação da porta 3307.
@@ -254,4 +258,4 @@ Para novas execuções, registrar:
 9. Saída do reprocessamento e consultas finais sem duplicação.
 10. Parecer independente do QA, incluindo regressão dos Incrementos 1 e 2.
 
-**Não encerrar a Issue #52 somente com base neste roteiro ou no relato da execução.** O aceite depende da revisão independente do QA. A demonstração não autoriza exposição pública nem uso de dados reais; a Issue #25 permanece obrigatória para autenticação/autorização real.
+**Aceite da Issue #52 concluído:** execução local documentada, revisão independente do QA APPROVED e PR #57 integrada. Para repetir a demonstração no futuro, utilize os passos acima e registre novas evidências sem sobrescrever o registro de aceite original. A demonstração não autoriza exposição pública nem uso de dados reais; a Issue #25 permanece obrigatória para autenticação/autorização real.

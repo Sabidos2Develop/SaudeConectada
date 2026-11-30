@@ -33,6 +33,7 @@ Um único simulador reúne medições dos diferentes sensores e envia cada medi�
 - [API HTTP de telemetria](docs/api/telemetry-http-api-v1.md)
 - [Contratos internos](docs/contracts/README.md)
 - [Registro de decisões técnicas](docs/decisions/README.md)
+- [Passagem técnica para o Incremento 4](docs/increments/incremento-4-handoff.md)
 - [Como contribuir](CONTRIBUTING.md)
 
 ## Simulador
@@ -45,7 +46,7 @@ Um único simulador reúne medições dos diferentes sensores e envia cada medi�
 
 1. Comunicação e coleta de dados — concluído.
 2. Persistência e histórico — concluído.
-3. Acompanhamento e alertas determinísticos — implementação integrada; demonstração ponta a ponta em validação na Issue #52.
+3. Acompanhamento e alertas determinísticos — concluído em ambiente local/controlado, com dados sintéticos, QA independente e demonstração ponta a ponta aprovados.
 4. Aplicação e indicadores.
 5. Inteligência Artificial.
 6. Segurança, auditoria e avaliação.
@@ -64,7 +65,7 @@ Um único simulador reúne medições dos diferentes sensores e envia cada medi�
 
 - **Incremento 1 — Comunicação e recebimento de telemetria:** concluído. O simulador e a API foram integrados e validados.
 - **Incremento 2 — Persistência e histórico:** concluído. MariaDB 11.4, migrations, persistência das seis métricas e consulta paginada do histórico foram integrados. A execução local ponta a ponta foi concluída com sucesso na [Issue #44](https://github.com/Sabidos2Develop/SaudeConectada/issues/44).
-- **Incremento 3 — Acompanhamento e alertas determinísticos:** motor PHP, persistência de alertas/evidências/histórico, processamento em lotes, API paginada e revisão humana integrados pela [PR #55](https://github.com/Sabidos2Develop/SaudeConectada/pull/55). A demonstração local ponta a ponta permanece em validação na [Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52); o planejamento original está na [Issue #53](https://github.com/Sabidos2Develop/SaudeConectada/issues/53).
+- **Incremento 3 — Acompanhamento e alertas determinísticos:** concluído em ambiente local/controlado com dados sintéticos. Backend integrado pela [PR #55](https://github.com/Sabidos2Develop/SaudeConectada/pull/55), QA independente aprovado pela [PR #56](https://github.com/Sabidos2Develop/SaudeConectada/pull/56) e demonstração ponta a ponta aprovada/integrada pela [PR #57](https://github.com/Sabidos2Develop/SaudeConectada/pull/57). As evidências estão na [Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52); o registro de coordenação está na [Issue #53](https://github.com/Sabidos2Develop/SaudeConectada/issues/53). A conclusão local não substitui a [Issue #25](https://github.com/Sabidos2Develop/SaudeConectada/issues/25), obrigatória antes de exposição pública ou uso de dados reais.
 - **Segurança pré-publicação:** autenticação/autorização, isolamento por paciente, HTTPS e controles operacionais continuam obrigatórios e estão acompanhados na [Issue #25](https://github.com/Sabidos2Develop/SaudeConectada/issues/25).
 
 Consulte as [Issues do repositório](https://github.com/Sabidos2Develop/SaudeConectada/issues) para acompanhar tarefas, dependências e andamento.
