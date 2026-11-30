@@ -25,7 +25,7 @@ final class CorsTestTelemetryRepository implements TelemetryRepositoryInterface
         return (string) $this->nextId++;
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
