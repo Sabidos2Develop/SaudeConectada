@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --sc-bg-canvas: #070b12;
+  --sc-bg-surface: #0d1520;
+  --sc-bg-elevated: #131e2e;
+  --sc-bg-hover: #1a293e;
+  --sc-border: #1e2e42;
+  --sc-border-subtle: #152232;
+  --sc-text-primary: #f1f5f9;
+  --sc-text-secondary: #94a3b8;
+  --sc-text-muted: #64748b;
+  --sc-brand-emerald: #10b981;
+  --sc-brand-cyan: #06b6d4;
+  --sc-brand-indigo: #6366f1;
+  --sc-gradient-brand-start: #0fa8e6;
+  --sc-gradient-brand-end: #2bd1bf;
+  --sc-signal-heart: #fb7185;
+  --sc-signal-oxygen: #22d3ee;
+  --sc-signal-temperature: #fbbf24;
+  --sc-signal-pressure: #a78bfa;
+  --sc-status-success: #34d399;
+  --sc-status-warning: #fbbf24;
+  --sc-status-danger: #fb7185;
+  --sc-status-info: #22d3ee;
+}
+
+@theme {
+  --color-sc-canvas: var(--sc-bg-canvas);
+  --color-sc-surface: var(--sc-bg-surface);
+  --color-sc-elevated: var(--sc-bg-elevated);
+  --color-sc-hover: var(--sc-bg-hover);
+  --color-sc-border: var(--sc-border);
+  --color-sc-border-subtle: var(--sc-border-subtle);
+  --color-sc-primary: var(--sc-text-primary);
+  --color-sc-secondary: var(--sc-text-secondary);
+  --color-sc-muted: var(--sc-text-muted);
+  --color-sc-emerald: var(--sc-brand-emerald);
+  --color-sc-cyan: var(--sc-brand-cyan);
+  --color-sc-indigo: var(--sc-brand-indigo);
+  --color-sc-gradient-start: var(--sc-gradient-brand-start);
+  --color-sc-gradient-end: var(--sc-gradient-brand-end);
+  --color-signal-heart: var(--sc-signal-heart);
+  --color-signal-oxygen: var(--sc-signal-oxygen);
+  --color-signal-temperature: var(--sc-signal-temperature);
+  --color-signal-pressure: var(--sc-signal-pressure);
+  --color-status-success: var(--sc-status-success);
+  --color-status-warning: var(--sc-status-warning);
+  --color-status-danger: var(--sc-status-danger);
+  --color-status-info: var(--sc-status-info);
+  /* Fontes servidas pelo próprio projeto (pacotes @fontsource-variable, importados em main.tsx). */
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-numeric: "Manrope Variable", Manrope, "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-card: 1rem;
+}
+
+/* Em @layer base para que as utilitárias do Tailwind (tamanho e peso de fonte) prevaleçam. */
+@layer base {
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 360px; min-height: 100vh; background: var(--sc-bg-canvas); color: var(--sc-text-primary); }
+  button, input, select { font: inherit; }
+  :focus-visible { outline: 2px solid var(--sc-brand-cyan); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--sc-brand-emerald) 35%, transparent); }
+}
