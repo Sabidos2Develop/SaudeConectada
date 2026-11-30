@@ -19,17 +19,20 @@ Parâmetros:
 | from | Obrigatório; ISO 8601 com timezone explícito |
 | to | Obrigatório; ISO 8601 com timezone explícito |
 | metric | Opcional; uma das seis métricas do SC-TELEMETRY v1.0 |
+| device_id | Opcional; identificador do dispositivo; não vazio; até 128 caracteres Unicode |
 | page | Inteiro positivo; padrão 1 |
 | per_page | Inteiro de 1 a 100; padrão 20 |
 
 O intervalo usa \`measured_at_utc >= from\` e \`measured_at_utc < to\`: início inclusivo e fim exclusivo. As duas datas são normalizadas para UTC antes da consulta, \`from\` deve ser anterior a \`to\` e a distância máxima permitida é 90 dias. O fuso explícito é obrigatório; ao enviar um offset positivo em query string, codifique o sinal \`+\` como \`%2B\`.
 
-A ordenação é \`measured_at_utc DESC, id DESC\`. A paginação usa \`LIMIT/OFFSET\`; consultas de contagem e dados aplicam os mesmos filtros. Os parâmetros são vinculados em prepared statements. Em uma base estática, a ordenação e a paginação são determinísticas; inserções concorrentes entre páginas podem deslocar registros.
+Quando informado, \`device_id\` restringe a consulta ao dispositivo solicitado, em conjunto com o \`patient_id\` obrigatório. O identificador é tratado como valor literal e vinculado em prepared statement; não comprova identidade do dispositivo nem autorização para consultar o paciente.
+
+A ordenação é \`measured_at_utc DESC, id DESC\`. A paginação usa \`LIMIT/OFFSET\`; consultas de contagem e dados aplicam os mesmos filtros, inclusive \`device_id\`. Os parâmetros são vinculados em prepared statements. Em uma base estática, a ordenação e a paginação são determinísticas; inserções concorrentes entre páginas podem deslocar registros.
 
 Exemplo:
 
 \`\`\`http
-GET /api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=spo2&page=1&per_page=20
+GET /api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&device_id=smartband-01&metric=spo2&page=1&per_page=20
 Accept: application/json
 \`\`\`
 
