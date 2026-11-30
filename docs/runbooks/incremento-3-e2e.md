@@ -1,262 +1,257 @@
 # Roteiro de demonstração ponta a ponta — Incremento 3
 
 - **Issue:** [#52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52)
+- **PR:** [#57](https://github.com/Sabidos2Develop/SaudeConectada/pull/57)
 - **Contratos:** SC-TELEMETRY v1.0 e SC-ALERTS v1.0
-- **Ambiente:** desenvolvimento local, MariaDB 11.4 e dados exclusivamente sintéticos
-- **Estado deste documento:** roteiro preparado; a execução local e a aprovação independente do QA ainda precisam ser registradas na Issue #52.
+- **Ambiente validado:** desenvolvimento local, MariaDB 11.4 existente na porta 3307 e dados exclusivamente sintéticos
+- **Estado deste documento:** roteiro alinhado ao ambiente local efetivamente utilizado. A execução de 30/11/2026 foi registrada na Issue #52; a aprovação independente do QA continua pendente.
 
-## 1. Limites de segurança da demonstração
+## 1. Limites de segurança e escopo
 
-A demonstração usa apenas o identificador fictício **pat-9921**, a SmartBand lógica **smartband-01** e regras marcadas **demo_only: true**. Não usar dados reais nem expor portas fora do loopback.
+A demonstração usa exclusivamente o paciente fictício **pat-9921**, o dispositivo lógico **smartband-01**, o ator sintético **demo-reviewer-01** e a regra marcada **demo_only: true**. Não usar dados reais nem expor portas fora do loopback.
 
-A API normal continua utilizando AnonymousAlertAccessContext e negando consultas/revisões sem identidade. Para a demonstração, o repositório inclui o arquivo tests/fixtures/authorized-demo-api.php, um bootstrap exclusivamente local que injeta o ator fixo **demo-reviewer-01** e autoriza somente **pat-9921**. O bootstrap:
+A API principal mantém o acesso anônimo a alertas negado. Para consultas e revisão humana na demonstração, o repositório inclui **tests/fixtures/authorized-demo-api.php**, bootstrap exclusivamente local que injeta o ator fixo **demo-reviewer-01** e autoriza somente **pat-9921**. O bootstrap:
 
 - só responde quando executado pelo PHP CLI Server;
-- só aceita endereço de servidor 127.0.0.1 ou ::1;
-- exige SAUDE_CONECTADA_APP_ENV=development;
+- só aceita servidor e cliente em loopback (127.0.0.1 ou ::1);
+- exige **SAUDE_CONECTADA_APP_ENV=development**;
 - não aceita identidade, papel ou paciente enviados pelo cliente;
-- usa a mesma classe Application, os mesmos controllers e os repositories PDO/MariaDB reais.
+- usa a mesma Application, controllers e repositories PDO/MariaDB da aplicação.
 
 Esse ator é uma identidade **simulada de teste**, não autenticação real. O bootstrap não implementa nem substitui a Issue #25. Nunca o publique, nunca o inicie em 0.0.0.0 e não o reutilize fora da demonstração local.
 
-## 2. Preparar ambiente isolado
+## 2. Verificar e preservar o ambiente MariaDB existente
 
-Os comandos abaixo usam PowerShell no Windows. Execute-os na raiz do repositório.
+Os comandos abaixo usam PowerShell no Windows e devem ser executados na raiz do repositório.
 
-Copie o arquivo de exemplo:
+**Não crie uma segunda instância MariaDB para esta demonstração.** A execução validada utiliza o serviço MariaDB já existente do projeto, com a porta publicada **127.0.0.1:3307** e o container **saude-conectada-mariadb-1**. Preserve o arquivo .env local, as credenciais e o volume persistente.
 
-~~~powershell
-Copy-Item .env.example .env
+Confira apenas as variáveis não secretas da configuração local:
+
+~~~
+Select-String -Path .env -Pattern '^(SAUDE_CONECTADA_DB_HOST|SAUDE_CONECTADA_DB_PORT|SAUDE_CONECTADA_DB_NAME|SAUDE_CONECTADA_APP_ENV)='
 ~~~
 
-Edite .env, substituindo as duas senhas de exemplo e configurando as duas portas do banco para 3308:
+O ambiente esperado para esta execução é **SAUDE_CONECTADA_DB_HOST=127.0.0.1** e **SAUDE_CONECTADA_DB_PORT=3307**. Não imprima nem compartilhe **SAUDE_CONECTADA_DB_PASSWORD** ou **MARIADB_ROOT_PASSWORD**. Não copie .env.example por cima do .env existente e não altere as portas para 3308.
 
-~~~dotenv
-MARIADB_ROOT_PASSWORD=<senha-local-forte>
-SAUDE_CONECTADA_DB_HOST=127.0.0.1
-SAUDE_CONECTADA_DB_PORT=3308
-SAUDE_CONECTADA_DB_NAME=saude_conectada
-SAUDE_CONECTADA_DB_USER=saude_app
-SAUDE_CONECTADA_DB_PASSWORD=<outra-senha-local-forte>
-SAUDE_CONECTADA_DB_CONNECT_TIMEOUT=5
-SAUDE_CONECTADA_DB_PORT_FORWARD=3308
-SAUDE_CONECTADA_APP_ENV=development
+Confira o serviço já existente:
+
+~~~
+docker compose ps
+docker compose exec mariadb mariadb --version
 ~~~
 
-O arquivo .env é local e não deve ser commitado. O projeto Compose e a porta diferentes isolam o banco da demonstração dos demais ambientes locais. Se a porta 3308 já estiver ocupada, escolha outra porta livre e ajuste **ambas** as variáveis de porta.
+Prossiga somente se o MariaDB existente estiver saudável e a versão for 11.4.x. A publicação esperada é **127.0.0.1:3307->3306/tcp**. Se o serviço estiver parado, investigue o motivo antes de iniciá-lo; não substitua o container nem recrie o banco.
 
-Suba o MariaDB com um nome de projeto dedicado:
+**Proteção dos dados:** não execute **docker compose down -v**, **docker volume rm**, comandos de remoção de container/volume, nem qualquer procedimento de limpeza ou recriação do volume. A reinicialização desta demonstração é feita com **docker compose restart mariadb**, que preserva o volume.
 
-~~~powershell
-docker compose --project-name sc-incremento3-demo up -d mariadb
-docker compose --project-name sc-incremento3-demo ps
-docker compose --project-name sc-incremento3-demo exec mariadb mariadb --version
+## 3. Instalar dependências, executar regressão e conferir migrations
+
+Na pasta backend:
+
 ~~~
-
-Confirme que o serviço está saudável e que a versão reportada começa com 11.4. Não execute docker compose down -v em volumes que contenham dados a preservar.
-
-## 3. Instalar e executar regressão
-
-Na pasta backend/:
-
-~~~powershell
 Push-Location backend
 composer install
 composer test
 Pop-Location
 ~~~
 
-Na raiz, aplique e confira as migrations:
+Na raiz, confira o estado das migrations:
 
-~~~powershell
+~~~
 php backend/bin/migrate.php status
+~~~
+
+Aplique somente migrations pendentes, se houver, e confira novamente:
+
+~~~
 php backend/bin/migrate.php up
 php backend/bin/migrate.php status
 ~~~
 
-A base isolada deve conter as migrations de telemetria e alertas. Registre a versão MariaDB, a saída do Compose, o estado das migrations e o resultado de composer test.
+A demonstração validada utiliza as migrations de telemetria e alertas já aplicadas, incluindo **0001_create_telemetry_records** e **0002_create_alerts**. Registre a versão do MariaDB, o estado do serviço, o resultado de composer test e o estado das migrations. Não remova tabelas nem reinicialize o schema para repetir a demonstração.
 
 ## 4. Inicializar cursores antes de enviar a telemetria
 
-**Esta ordem é obrigatória.** Na primeira ativação, cada cursor de regra é inicializado no maior ID de telemetria existente. Por isso, execute o processador uma vez antes de enviar a leitura que deverá disparar o alerta:
+**Esta ordem é obrigatória.** Na primeira ativação, cada cursor de regra é inicializado no maior ID de telemetria existente. Execute o processador uma vez antes de enviar a leitura que deverá disparar o alerta:
 
-~~~powershell
+~~~
 php backend/bin/process-alerts.php run --batch-size=100
 ~~~
 
-Em uma base de demonstração recém-criada, a saída deve indicar seis regras carregadas e nenhuma telemetria lida/avaliada. Guarde essa saída como evidência de inicialização.
+A inicialização registrada no ambiente validado carregou seis regras e não leu nem avaliou novas medições. Guarde a saída como evidência.
 
-## 5. Iniciar API de demonstração e simulador
+## 5. Iniciar API principal, API local de demonstração e simulador
 
-Abra dois terminais na raiz do repositório.
+Use três terminais, todos vinculados exclusivamente ao loopback.
 
-**Terminal A — API local com identidade sintética de teste:**
+**Terminal A — API principal (porta 8080):**
 
-~~~powershell
+~~~
+Push-Location backend
+composer run serve
+~~~
+
+**Terminal B — API auxiliar para consultas/revisão com ator sintético (porta 8081), na raiz do repositório:**
+
+~~~
 $env:SAUDE_CONECTADA_APP_ENV = "development"
 php -S 127.0.0.1:8081 tests/fixtures/authorized-demo-api.php
 ~~~
 
-Não altere o endereço para 0.0.0.0. Esse servidor é um recurso de teste local e não é a API autenticada do produto.
+**Terminal C — servidor do simulador (porta 5500):**
 
-**Terminal B — interface HTTP do simulador:**
-
-~~~powershell
-php -S 127.0.0.1:5500 -t iot/simulator
+~~~
+Push-Location backend
+composer run serve-simulator
 ~~~
 
-Abra http://127.0.0.1:5500/simulador-smartband.html. No campo Endpoint da API, informe:
+Abra **http://127.0.0.1:5500/simulador-smartband.html**. No campo Endpoint da API, use o endpoint normal de recebimento de telemetria:
 
-~~~text
-http://127.0.0.1:8081/api/v1/telemetry
+~~~
+http://127.0.0.1:8080/api/v1/telemetry
 ~~~
 
-No simulador, mantenha device_id = smartband-01 e patient_id = pat-9921. Selecione **Frequência cardíaca**, informe **120** e clique em **Enviar leitura**. A regra sintética DEMO_HEART_RATE_001 v1.0.0 avalia heart_rate > 100 bpm.
+Mantenha **device_id=smartband-01** e **patient_id=pat-9921**. Selecione **Frequência cardíaca**, informe **120** e envie a leitura. A regra sintética **DEMO_HEART_RATE_001 v1.0.0** avalia **heart_rate > 100 bpm**.
 
-A resposta esperada é HTTP 201 Created, com persisted: true e record_id. Registre o payload enviado, o status HTTP e o record_id; não registre credenciais.
+A resposta registrada foi **HTTP 201 Created**, com **persisted=true** e **record_id=70**. Registre o payload sintético, o status HTTP e o identificador; não registre credenciais.
 
 ## 6. Processar a telemetria
 
-Em um terminal na raiz:
+Na raiz do repositório:
 
-~~~powershell
+~~~
 php backend/bin/process-alerts.php run --batch-size=100
 ~~~
 
-Para uma base isolada e uma única leitura de frequência cardíaca acima de 100, o resumo esperado é:
+Na execução registrada, o resumo foi:
 
 - rules: 6;
-- read: 1 e evaluated: 1;
+- read: 1;
+- evaluated: 1;
+- not_triggered: 0;
 - alerts_created: 1;
-- evidence_added: 1;
-- nenhuma atualização de alerta preexistente.
+- alerts_updated: 0;
+- evidence_added: 1.
 
-Se o resultado diferir, não ajuste o banco manualmente. Verifique o .env, se o cursor foi inicializado antes do POST, se o simulador recebeu HTTP 201, a regra carregada e o patient_id.
+O alerta criado foi o **ID 1**, associado à regra **DEMO_HEART_RATE_001**, à medição **telemetry_record_id=70** e ao valor sintético **120 bpm**. Não insira manualmente telemetria, alertas ou evidências no banco.
 
 ## 7. Consultar alerta, evidência e auditoria
 
-Use PowerShell para consultar o período atual em UTC:
+As rotas de alertas da demonstração usam a API auxiliar local na porta 8081. Exemplo de listagem no intervalo validado:
 
-~~~powershell
-$from = [DateTime]::UtcNow.AddHours(-1).ToString("yyyy-MM-ddTHH:mm:ssZ")
-$to = [DateTime]::UtcNow.AddHours(1).ToString("yyyy-MM-ddTHH:mm:ssZ")
-$fromEncoded = [uri]::EscapeDataString($from)
-$toEncoded = [uri]::EscapeDataString($to)
-
-$listUrl = "http://127.0.0.1:8081/api/v1/alerts?patient_id=pat-9921&from=$fromEncoded&to=$toEncoded&page=1&per_page=20"
-$alerts = Invoke-RestMethod -Method Get -Uri $listUrl
-$alerts.pagination
-$alerts.data
+~~~
+curl.exe -i "http://127.0.0.1:8081/api/v1/alerts?patient_id=pat-9921&from=2026-11-29T00%3A00%3A00Z&to=2026-12-01T00%3A00%3A00Z"
 ~~~
 
-Confirme que a listagem retornou pelo menos um alerta para pat-9921 antes de continuar. Extraia seu identificador e consulte o detalhe:
+A resposta registrada foi **HTTP 200**, **total=1**, com o alerta **ID 1** no estado **awaiting_human_review** antes da revisão.
 
-~~~powershell
-if ($null -eq $alerts.data -or @($alerts.data).Count -lt 1) {
-  throw "Nenhum alerta foi encontrado; não prossiga com a revisão. Verifique a etapa de processamento."
-}
-$alertId = [string]$alerts.data[0].alert_id
-$detailUrl = "http://127.0.0.1:8081/api/v1/alerts/detail?alert_id=$alertId"
-$detail = Invoke-RestMethod -Method Get -Uri $detailUrl
-$detail.data.rule
-$detail.data.evidence
-$detail.data.history
+Consulte o detalhe:
+
+~~~
+curl.exe -i "http://127.0.0.1:8081/api/v1/alerts/detail?alert_id=1"
 ~~~
 
-Registre o alert_id, rule_id, rule.version, telemetry_record_id e os valores originais da evidência. O vínculo deve apontar para o registro retornado no POST do simulador.
+A resposta registrada foi **HTTP 200** e incluiu a regra **DEMO_HEART_RATE_001 v1.0.0**, a condição **heart_rate > 100 bpm**, uma evidência ligada à telemetria **ID 70** com valor **120 bpm** e o primeiro evento de histórico (**created**). Registre as respostas sanitizadas.
 
 ## 8. Executar revisão humana de teste
 
-A transição começa em awaiting_human_review. Execute as etapas válidas em ordem, sempre com justificativa:
+A transição começa em **awaiting_human_review**. Execute as quatro transições válidas em ordem, sempre com justificativa:
 
-~~~powershell
+~~~
 $reviewSteps = @(
-  @{ status = "acknowledged"; justification = "Alerta sintético recebido para avaliação." },
-  @{ status = "under_review"; justification = "Iniciada revisão do evento demonstrativo." },
-  @{ status = "confirmed"; justification = "Condição da regra sintética confirmada para teste." },
-  @{ status = "resolved"; justification = "Ciclo de revisão de demonstração encerrado." }
+  @{ status = "acknowledged"; justification = "Alerta recebido pelo responsável para avaliação humana."; notes = "Demonstração local da revisão humana." },
+  @{ status = "under_review"; justification = "Análise humana do alerta iniciada."; notes = "Responsável iniciou a avaliação da evidência de frequência cardíaca." },
+  @{ status = "confirmed"; justification = "A análise humana confirmou a condição identificada pela regra."; notes = "Evidência de frequência cardíaca de 120 bpm revisada e confirmada." },
+  @{ status = "resolved"; justification = "Ciclo de revisão humana da demonstração concluído."; notes = "Alerta sintético confirmado e encerrado para fins de validação ponta a ponta." }
 )
 
 foreach ($step in $reviewSteps) {
-  $body = @{
-    alert_id = $alertId
+  $bodyJson = @{
+    alert_id = "1"
     target_status = $step.status
     justification = $step.justification
-    notes = "Demonstração local sintética da Issue #52."
-  } | ConvertTo-Json
+    notes = $step.notes
+  } | ConvertTo-Json -Compress
 
-  Invoke-RestMethod -Method Post `
-    -Uri "http://127.0.0.1:8081/api/v1/alerts/review" `
-    -ContentType "application/json" `
-    -Body $body
+  $bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($bodyJson)
+  $response = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "http://127.0.0.1:8081/api/v1/alerts/review" -ContentType "application/json; charset=utf-8" -Body $bodyBytes
+  $response.StatusCode
+  $response.Content
 }
-
-$finalDetail = Invoke-RestMethod -Method Get -Uri $detailUrl
-$finalDetail.data.status
-$finalDetail.data.history
 ~~~
 
-Confirme que o estado final é resolved e que o histórico registra as quatro transições, o ator demo-reviewer-01, as justificativas e os horários. Não envie actor_id pelo cliente: o ator deve vir exclusivamente do contexto de teste injetado no servidor.
+Consulte novamente o detalhe:
+
+~~~
+curl.exe -i "http://127.0.0.1:8081/api/v1/alerts/detail?alert_id=1"
+~~~
+
+Na execução registrada, as quatro transições retornaram sucesso e o estado final foi **resolved**. O histórico final contém cinco eventos: criação mais quatro mudanças de estado. As transições humanas foram atribuídas ao ator sintético **demo-reviewer-01**, com justificativas e notas. Não envie actor_id pelo cliente: o ator vem exclusivamente do contexto de teste injetado no servidor.
 
 ## 9. Reiniciar componentes e comprovar persistência
 
-Interrompa com Ctrl+C o processo da API de demonstração (Terminal A) e o servidor do simulador (Terminal B). Reinicie também o MariaDB do projeto isolado:
+Interrompa com Ctrl+C os três servidores PHP (API principal, API auxiliar e simulador). Reinicie **o MariaDB existente**, sem remover ou recriar o container ou o volume:
 
-~~~powershell
-docker compose --project-name sc-incremento3-demo restart mariadb
-docker compose --project-name sc-incremento3-demo ps
+~~~
+docker compose restart mariadb
+docker compose ps
 ~~~
 
-Após o MariaDB ficar saudável, volte a iniciar os dois servidores, nos mesmos terminais:
+Aguarde o estado **healthy** e confirme novamente que a publicação permanece **127.0.0.1:3307->3306/tcp**. Depois reinicie os três servidores nos mesmos endereços e portas da etapa 5. Não envie nova telemetria.
 
-**Terminal A:**
+Consulte novamente o alerta:
 
-~~~powershell
-$env:SAUDE_CONECTADA_APP_ENV = "development"
-php -S 127.0.0.1:8081 tests/fixtures/authorized-demo-api.php
+~~~
+curl.exe -i "http://127.0.0.1:8081/api/v1/alerts/detail?alert_id=1"
 ~~~
 
-**Terminal B:**
-
-~~~powershell
-php -S 127.0.0.1:5500 -t iot/simulator
-~~~
-
-Não envie uma nova telemetria. Abra o simulador novamente, se necessário, e repita a consulta de detalhe:
-
-~~~powershell
-$afterRestart = Invoke-RestMethod -Method Get -Uri $detailUrl
-$afterRestart.data.alert_id
-$afterRestart.data.status
-$afterRestart.data.evidence
-$afterRestart.data.history
-~~~
-
-O mesmo alerta, suas evidências e todo o histórico devem continuar disponíveis.
+Na execução registrada após a reinicialização, a resposta foi **HTTP 200** e preservou o mesmo alerta **ID 1**, estado **resolved**, fechamento, evidência da telemetria **ID 70** (120 bpm) e os cinco eventos de histórico, incluindo as quatro transições e suas justificativas.
 
 ## 10. Reexecutar processamento e comprovar deduplicação
 
-Sem enviar uma nova medição, execute novamente:
+Sem enviar nova medição, execute:
 
-~~~powershell
+~~~
 php backend/bin/process-alerts.php run --batch-size=100
 ~~~
 
-Como o cursor já avançou, a reexecução deve apresentar read: 0, evaluated: 0, alerts_created: 0 e evidence_added: 0. Consulte a lista e o detalhe novamente: não deve surgir alerta duplicado e o histórico de revisão deve permanecer inalterado.
+Na execução registrada, a saída foi:
 
-## 11. Evidências a registrar na Issue #52
+~~~
+Processamento SC-ALERTS v1.0 concluído.
+rules: 6
+read: 0
+evaluated: 0
+not_triggered: 0
+alerts_created: 0
+alerts_updated: 0
+evidence_added: 0
+~~~
 
-O responsável pela execução deve publicar, sem senhas, tokens ou payloads de pacientes reais:
+Faça as consultas finais:
 
-1. Versão MariaDB 11.4.x e saída docker compose ps.
-2. Resultado de composer install, composer test e migrations.
-3. Saída do primeiro processamento, feito antes do envio.
-4. Captura/registro do simulador e resposta HTTP 201 com record_id.
-5. Saída do processamento que criou o alerta.
-6. Resposta da listagem, identificador do alerta e detalhe com evidência vinculada.
-7. Histórico após as quatro transições, com ator de teste e justificativas.
-8. Consulta repetida após reiniciar MariaDB.
-9. Resumo da reexecução demonstrando ausência de duplicação.
-10. Aprovação independente do QA, incluindo regressão dos Incrementos 1 e 2.
+~~~
+curl.exe -i "http://127.0.0.1:8081/api/v1/alerts?patient_id=pat-9921&from=2026-11-29T00%3A00%3A00Z&to=2026-12-01T00%3A00%3A00Z"
+curl.exe -i "http://127.0.0.1:8081/api/v1/alerts/detail?alert_id=1"
+~~~
 
-**Não encerrar a Issue #52 somente com base neste roteiro.** Ela só pode ser concluída depois da execução local efetiva, publicação das evidências e aprovação independente do QA. A demonstração não autoriza exposição pública nem uso de dados reais; a Issue #25 permanece obrigatória para isso.
+As respostas finais registradas foram HTTP 200, **total=1**, alerta **ID 1** no estado **resolved**, uma evidência (telemetria ID 70, 120 bpm) e cinco eventos no histórico. Não foi criada evidência, alerta ou transição adicional pelo reprocessamento.
+
+## 11. Evidências e aceite da Issue #52
+
+As evidências sanitizadas da execução de 30/11/2026 estão registradas em comentário na [Issue #52](https://github.com/Sabidos2Develop/SaudeConectada/issues/52). O registro distingue resultados efetivamente apresentados no terminal/respostas HTTP de informações contextuais resumidas. Não inclui senhas, tokens ou dados reais.
+
+Para novas execuções, registrar:
+1. Versão MariaDB 11.4.x, estado do container existente e publicação da porta 3307.
+2. Resultado de composer test e estado das migrations.
+3. Saída da inicialização dos cursores.
+4. POST do simulador, HTTP 201 e record_id.
+5. Saída do processador que criou o alerta.
+6. Listagem, detalhe e evidência ligada à telemetria.
+7. Histórico das quatro transições, ator de teste e justificativas.
+8. Consulta após reinicialização do MariaDB existente.
+9. Saída do reprocessamento e consultas finais sem duplicação.
+10. Parecer independente do QA, incluindo regressão dos Incrementos 1 e 2.
+
+**Não encerrar a Issue #52 somente com base neste roteiro ou no relato da execução.** O aceite depende da revisão independente do QA. A demonstração não autoriza exposição pública nem uso de dados reais; a Issue #25 permanece obrigatória para autenticação/autorização real.
