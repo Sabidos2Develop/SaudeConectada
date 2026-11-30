@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use SaudeConectada\\Backend\\Alerts\\Security\\AlertAccessContextInterface;
-use SaudeConectada\\Backend\\Application;
-use SaudeConectada\\Backend\\Http\\Request;
-use SaudeConectada\\Backend\\Http\\Response;
+use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
+use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Http\Response;
 
 // This entrypoint exists only for the local, synthetic Issue #52 demonstration.
 // It must never be used as an application authentication mechanism.
