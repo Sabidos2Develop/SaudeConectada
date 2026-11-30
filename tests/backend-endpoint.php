@@ -29,7 +29,7 @@ final class InMemoryTelemetryRepository implements TelemetryRepositoryInterface
         return (string) count($this->records);
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
@@ -42,7 +42,7 @@ final class UnavailableTelemetryRepository implements TelemetryRepositoryInterfa
         throw new PersistenceUnavailableException('safe test failure');
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
@@ -55,7 +55,7 @@ final class FailedTelemetryRepository implements TelemetryRepositoryInterface
         throw new TelemetryPersistenceException('safe test failure');
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
