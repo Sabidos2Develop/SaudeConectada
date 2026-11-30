@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
-use SaudeConectada\Backend\Application;
-use SaudeConectada\Backend\Http\Request;
-use SaudeConectada\Backend\Http\Response;
+use SaudeConectada\\Backend\\Alerts\\Security\\AlertAccessContextInterface;
+use SaudeConectada\\Backend\\Application;
+use SaudeConectada\\Backend\\Http\\Request;
+use SaudeConectada\\Backend\\Http\\Response;
 
 // This entrypoint exists only for the local, synthetic Issue #52 demonstration.
 // It must never be used as an application authentication mechanism.
@@ -14,8 +14,17 @@ if (PHP_SAPI !== 'cli-server') {
     exit(1);
 }
 
-$serverAddress = $_SERVER['SERVER_ADDR'] ?? '';
-if (!in_array($serverAddress, ['127.0.0.1', '::1'], true)) {
+// The PHP built-in server on Windows may leave SERVER_ADDR unset. Validate
+// both the bound server name and the connecting peer instead. Both must be
+// explicit loopback addresses; do not fall back to Host or trust either alone.
+$allowedLoopbackAddresses = ['127.0.0.1', '::1'];
+$serverName = $_SERVER['SERVER_NAME'] ?? '';
+$remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+
+if (
+    !in_array($serverName, $allowedLoopbackAddresses, true)
+    || !in_array($remoteAddress, $allowedLoopbackAddresses, true)
+) {
     http_response_code(404);
     exit(1);
 }
