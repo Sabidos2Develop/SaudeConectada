@@ -46,8 +46,8 @@ function patientSocketRequest(string $method, string $path, ?array $body = null,
 }
 
 $anonymousCases = [
-    ['GET', '/api/v1/patients'],
-    ['GET', '/api/v1/patients/detail?patient_id=socket-patient'],
+    ['GET', '/api/v1/patients', null],
+    ['GET', '/api/v1/patients/detail?patient_id=socket-patient', null],
     ['POST', '/api/v1/patients', ['patient_id' => 'socket-patient', 'display_name' => 'Paciente Sintético']],
     ['PUT', '/api/v1/patients', ['patient_id' => 'socket-patient', 'display_name' => 'Paciente Sintético', 'status' => 'inactive']],
 ];
