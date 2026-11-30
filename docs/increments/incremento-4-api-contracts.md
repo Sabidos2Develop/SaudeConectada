@@ -120,7 +120,7 @@ Prioridades são classificações operacionais, não gravidade clínica ou diagn
 | `POST /api/v1/telemetry` | Sem autenticação de dispositivo |
 | `GET /api/v1/telemetry` | Sem autenticação/autorização por paciente |
 | Alertas | Contexto de acesso injetável; padrão anônimo nega acesso |
-| Pacientes/dispositivos/dashboard/indicadores | Ainda não existem rotas |
+| Pacientes | Contexto de acesso injetável; padrão anônimo nega acesso |
 
 A fixture `tests/fixtures/authorized-demo-api.php` e o ator `demo-reviewer-01` são exclusivos da demonstração sintética local, limitados ao loopback. Não são autenticação real e não devem ser reutilizados na aplicação.
 
@@ -130,14 +130,16 @@ A Issue #25 é dependência transversal: estratégia de autenticação de usuár
 
 | Necessidade | Situação encontrada | Issue | Pendência |
 |---|---|---:|---|
-| Cadastro/consulta/edição de pacientes | Sem tabela/cadastro ou rotas | #60 | Aprovar campos mínimos, modelo e permissões |
+| Cadastro/consulta/edição de pacientes | Migration 0003 e rotas GET/POST/PUT em implementação; acesso anônimo negado por padrão | #60 | QA e integração real de autenticação/autorização pela #25 |
 | Cadastro/consulta de dispositivos e vínculo | Sem cadastro/tabela/associação; `device_id` só aparece na telemetria/alertas | #61 | Definir origem, vínculo e autorização |
 | Filtro histórico por dispositivo | Não existe | #62 | Alteração aditiva e testes |
 | Dashboard agregado | Sem endpoint | #63 | Confirmar indicadores, fórmulas e escopo |
 | Indicadores/relatórios | Sem endpoints | #64 | Aprovar origem, fórmula, período e dimensões |
 
-### Pacientes
-Requisito confirmado: cadastrar e consultar pacientes fictícios ou anonimizados. Campos definitivos, identificador, unicidade, estados, regras de edição e retenção não estão definidos. Não criar migration/CRUD até aprovação dos campos e modelo. Notas clínicas permanecem pendentes, não requisito confirmado.
+### Pacientes — Issue #60
+A branch `feat/issue-60-patient-api` implementa a migration 0003 e os endpoints listagem, detalhe, cadastro e edição. A baseline aprovada contém `patient_id`, `display_name`, `status` (`active`/`inactive`), `created_at` e `updated_at`. Novos pacientes começam ativos; status é administrativo, reversível, sem exclusão ou efeito implícito sobre telemetria/dispositivo. O contexto padrão é anônimo e nega acesso; escopo e permissões vêm do contexto server-side. A #25 ainda precisa integrar autenticação/autorização reais. Ver [contrato de pacientes](../api/patient-http-api-v1.md).
+
+A tabela `patients` não tem FK para tabelas históricas; não há backfill. Telemetrias e alertas continuam consultáveis quando ainda não houver perfil correspondente. A implementação permanece sujeita a CI e QA independente. Notas clínicas e dados pessoais adicionais continuam fora do escopo.
 
 ### Dispositivos
 Requisito confirmado: cadastrar/identificar dispositivos e associá-los a pacientes. SC-TELEMETRY mantém `device_id` como identificador lógico, não cadastro ou autenticação. Não criar segunda fonte de verdade, heartbeat, MQTT, broker ou estado de conectividade presumido. Última telemetria pode ser obtida dos registros; status de comunicação exige regra de inatividade aprovada.
@@ -176,7 +178,7 @@ O Documento de Visão cita pessoas acompanhadas, medições recebidas, alertas p
 1. Revisão deste inventário pelo Backend, Front-end e QA (#59).
 2. Concluir os controles reais da Issue #25; a fixture local não os substitui.
 3. Implementar o filtro `device_id` na rota histórica (#62), sem alterar SC-TELEMETRY v1.0.
-4. Aprovar modelo e campos antes de implementar pacientes e dispositivos (#60/#61).
+4. Concluir QA da implementação de pacientes (#60) e integrar autenticação/autorização real pela #25; aprovar modelo de dispositivos antes de #61.
 5. Aprovar fórmulas e fontes antes de dashboard/indicadores (#63/#64).
 
 ## 8. Referências normativas
@@ -185,6 +187,7 @@ O Documento de Visão cita pessoas acompanhadas, medições recebidas, alertas p
 - `docs/api/telemetry-http-api-v1.md`
 - `docs/contracts/deterministic-alerts-v1.md` — SC-ALERTS v1.0
 - `backend/README.md`
+- `docs/api/patient-http-api-v1.md` — API de pacientes / Issue #60
 - Issues #25 e #59–#64.
 
 ## 9. Limitações

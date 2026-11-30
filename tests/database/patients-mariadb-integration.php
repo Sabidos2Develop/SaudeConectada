@@ -24,6 +24,28 @@ $pdo = PdoConnectionFactory::fromEnvironment();
 $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
 patientDatabaseExpect(str_starts_with($version, '11.4.'), 'Esperado MariaDB 11.4.x; recebido: ' . $version);
 
+if (in_array('--expect-patients-rolled-back', $argv, true)) {
+    $patientsCount = (int) $pdo->query(
+        "SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = 'patients'"
+    )->fetchColumn();
+    $telemetryCount = (int) $pdo->query(
+        "SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = 'telemetry_records'"
+    )->fetchColumn();
+    $alertsCount = (int) $pdo->query(
+        "SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = 'alerts'"
+    )->fetchColumn();
+    $ledgerCount = (int) $pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
+    patientDatabaseExpect($patientsCount === 0, 'Rollback 0003 deveria remover somente patients.');
+    patientDatabaseExpect($telemetryCount === 1, 'Rollback 0003 deve preservar telemetry_records.');
+    patientDatabaseExpect($alertsCount === 1, 'Rollback 0003 deve preservar alerts.');
+    patientDatabaseExpect($ledgerCount === 2, 'Ledger deve manter migrations 0001 e 0002.');
+    echo "OK: rollback 0003 removeu somente patients e preservou histórico/alertas (MariaDB {$version}).\n";
+    exit(0);
+}
+
 $patientsTable = (int) $pdo->query(
     "SELECT COUNT(*) FROM information_schema.tables
      WHERE table_schema = DATABASE() AND table_name = 'patients'"

@@ -131,6 +131,13 @@ function verifyDownChecksumDriftIsRejected(PDO $pdo): void
                 );
             }
         }
+        if ($latestVersion === '0003_create_patients') {
+            $patientsCount = (int) $pdo->query(
+                "SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'patients'"
+            )->fetchColumn();
+            databaseSmoke($patientsCount === 1, 'Rollback com checksum divergente não deveria remover patients.');
+        }
     } finally {
         removeTemporaryMigrationDirectory($temp);
     }

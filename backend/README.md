@@ -175,3 +175,18 @@ O fluxo local completo — SmartBand → telemetria persistida → processamento
 - Não aplicar limites clínicos, diagnósticos ou decisões automáticas.
 - A consulta histórica de telemetria está disponível em `GET /api/v1/telemetry`; sua autorização por paciente e os controles de publicação continuam vinculados à Issue #25.
 - A API de alertas permanece restrita a ambiente local/controlado enquanto o mecanismo de autenticação/autorização da Issue #25 não estiver integrado.
+
+
+## Cadastro de pacientes — Issue #60
+
+O cadastro mínimo é disponibilizado pelas rotas:
+- \`GET /api/v1/patients?search=&status=&page=&per_page=\`
+- \`GET /api/v1/patients/detail?patient_id=...\`
+- \`POST /api/v1/patients\` com \`patient_id\` e \`display_name\`
+- \`PUT /api/v1/patients\` com \`patient_id\`, \`display_name\` e \`status\`
+
+Novos perfis começam como \`active\`; os únicos estados são \`active\` e \`inactive\`. A inativação é administrativa, reversível e não remove histórico. \`created_at\` e \`updated_at\` são gerados pelo servidor em UTC. Não são aceitos dados pessoais/clínicos adicionais nem timestamps enviados pelo cliente.
+
+O contexto padrão \`AnonymousPatientAccessContext\` nega acesso anônimo. A aplicação deve injetar contexto autenticado e escopo server-side por paciente após a conclusão da Issue #25. A implementação local e seus testes usam apenas dados sintéticos; não reutilize fixtures de demonstração como autenticação do produto.
+
+A migration 0003 cria \`patients\` sem FKs para \`telemetry_records\` ou \`alerts\`. IDs históricos continuam consultáveis mesmo sem perfil. Execute \`php backend/bin/migrate.php up\` para aplicar; o rollback 0003 remove somente \`patients\`. Consulte [contrato HTTP de pacientes](../docs/api/patient-http-api-v1.md).
