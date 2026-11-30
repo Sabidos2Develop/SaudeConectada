@@ -120,7 +120,7 @@ final class PdoPatientRepository implements PatientRepositoryInterface
         } catch (PDOException $exception) {
             if (($exception->errorInfo[0] ?? $exception->getCode()) === '23000'
                 && (int) ($exception->errorInfo[1] ?? 0) === 1062) {
-                throw new PatientAlreadyExistsException('Já existe um paciente com este identificador.', $exception);
+                throw new PatientAlreadyExistsException('Já existe um paciente com este identificador.', 0, $exception);
             }
             throw new PatientPersistenceException('Não foi possível cadastrar o paciente.', $exception);
         } catch (PatientAlreadyExistsException $exception) {
