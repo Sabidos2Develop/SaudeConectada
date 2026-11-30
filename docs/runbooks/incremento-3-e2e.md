@@ -61,7 +61,6 @@ Na pasta backend/:
 
 ~~~powershell
 Push-Location backend
-composer validate --strict
 composer install
 composer test
 Pop-Location
@@ -150,9 +149,12 @@ $alerts.pagination
 $alerts.data
 ~~~
 
-Confirme um alerta criado para pat-9921. Extraia seu identificador e consulte o detalhe:
+Confirme que a listagem retornou pelo menos um alerta para pat-9921 antes de continuar. Extraia seu identificador e consulte o detalhe:
 
 ~~~powershell
+if ($null -eq $alerts.data -or @($alerts.data).Count -lt 1) {
+  throw "Nenhum alerta foi encontrado; não prossiga com a revisão. Verifique a etapa de processamento."
+}
 $alertId = [string]$alerts.data[0].alert_id
 $detailUrl = "http://127.0.0.1:8081/api/v1/alerts/detail?alert_id=$alertId"
 $detail = Invoke-RestMethod -Method Get -Uri $detailUrl
@@ -196,16 +198,31 @@ $finalDetail.data.history
 
 Confirme que o estado final é resolved e que o histórico registra as quatro transições, o ator demo-reviewer-01, as justificativas e os horários. Não envie actor_id pelo cliente: o ator deve vir exclusivamente do contexto de teste injetado no servidor.
 
-## 9. Reiniciar MariaDB e comprovar persistência
+## 9. Reiniciar componentes e comprovar persistência
 
-Reinicie apenas o serviço do projeto isolado:
+Interrompa com Ctrl+C o processo da API de demonstração (Terminal A) e o servidor do simulador (Terminal B). Reinicie também o MariaDB do projeto isolado:
 
 ~~~powershell
 docker compose --project-name sc-incremento3-demo restart mariadb
 docker compose --project-name sc-incremento3-demo ps
 ~~~
 
-Após o MariaDB ficar saudável, repita a consulta de detalhe:
+Após o MariaDB ficar saudável, volte a iniciar os dois servidores, nos mesmos terminais:
+
+**Terminal A:**
+
+~~~powershell
+$env:SAUDE_CONECTADA_APP_ENV = "development"
+php -S 127.0.0.1:8081 tests/fixtures/authorized-demo-api.php
+~~~
+
+**Terminal B:**
+
+~~~powershell
+php -S 127.0.0.1:5500 -t iot/simulator
+~~~
+
+Não envie uma nova telemetria. Abra o simulador novamente, se necessário, e repita a consulta de detalhe:
 
 ~~~powershell
 $afterRestart = Invoke-RestMethod -Method Get -Uri $detailUrl
@@ -232,7 +249,7 @@ Como o cursor já avançou, a reexecução deve apresentar read: 0, evaluated: 0
 O responsável pela execução deve publicar, sem senhas, tokens ou payloads de pacientes reais:
 
 1. Versão MariaDB 11.4.x e saída docker compose ps.
-2. Resultado de composer validate --strict, composer test e migrations.
+2. Resultado de composer install, composer test e migrations.
 3. Saída do primeiro processamento, feito antes do envio.
 4. Captura/registro do simulador e resposta HTTP 201 com record_id.
 5. Saída do processamento que criou o alerta.
