@@ -43,11 +43,12 @@ final class HistoryTestRepository implements TelemetryRepositoryInterface
         string $fromUtc,
         string $toUtc,
         ?string $metric,
+        ?string $deviceId,
         int $limit,
         int $offset
     ): array {
         $this->calls++;
-        $this->lastQuery = compact('patientId', 'fromUtc', 'toUtc', 'metric', 'limit', 'offset');
+        $this->lastQuery = compact('patientId', 'fromUtc', 'toUtc', 'metric', 'deviceId', 'limit', 'offset');
 
         $from = str_replace(' ', 'T', $fromUtc) . 'Z';
         $to = str_replace(' ', 'T', $toUtc) . 'Z';
@@ -58,6 +59,7 @@ final class HistoryTestRepository implements TelemetryRepositoryInterface
                 && $record['measured_at'] >= $from
                 && $record['measured_at'] < $to
                 && ($metric === null || $record['metric'] === $metric)
+                && ($deviceId === null || $record['device_id'] === $deviceId)
         ));
 
         usort($filtered, static function (array $left, array $right): int {
@@ -90,7 +92,7 @@ final class HistoryUnavailableRepository implements TelemetryRepositoryInterface
         return '1';
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         throw new PersistenceUnavailableException('database not available');
     }
@@ -115,12 +117,13 @@ function historyRecord(
     string $patient,
     string $metric,
     mixed $value,
-    string $measuredAt
+    string $measuredAt,
+    string $deviceId = 'smartband-01'
 ): array {
     return [
         'id' => $id,
         'schema_version' => '1.0',
-        'device_id' => 'smartband-01',
+        'device_id' => $deviceId,
         'patient_id' => $patient,
         'metric' => $metric,
         'value' => $value,
@@ -139,7 +142,7 @@ function historyRecord(
 $timestamp = '2026-11-17T17:48:29.753000Z';
 $repository = new HistoryTestRepository([
     historyRecord('9007199254740993', 'pat-9921', 'spo2', 98, $timestamp),
-    historyRecord('9007199254740994', 'pat-9921', 'blood_pressure', (object) ['systolic' => 120, 'diastolic' => 80], $timestamp),
+    historyRecord('9007199254740994', 'pat-9921', 'blood_pressure', (object) ['systolic' => 120, 'diastolic' => 80], $timestamp, 'smartband-02'),
     historyRecord('9007199254740992', 'pat-9921', 'fall_sensor', true, '2026-11-16T17:48:29.753000Z'),
     historyRecord('9007199254740995', 'pat-other', 'spo2', 70, $timestamp),
 ]);
@@ -177,6 +180,16 @@ expectHistory($metricBody['pagination']['per_page'] === 20, 'per_page padrão de
 expectHistory($metricBody['pagination']['page'] === 1, 'page padrão deve ser 1.');
 $tests++;
 
+$deviceFilter = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&device_id=smartband-01'
+));
+$deviceBody = json_decode($deviceFilter->body(), true, 512, JSON_THROW_ON_ERROR);
+expectHistory($deviceFilter->statusCode() === 200, 'Filtro por dispositivo deve retornar HTTP 200.');
+expectHistory(array_column($deviceBody['data'], 'metric') === ['spo2', 'fall_sensor'], 'Filtro por dispositivo deve excluir medições de outros dispositivos.');
+expectHistory($deviceBody['pagination']['total'] === 2, 'COUNT deve aplicar o filtro de dispositivo.');
+$tests++;
+
 
 foreach (['spo2', 'heart_rate', 'temperature', 'blood_pressure', 'fall_sensor', 'panic_button'] as $supportedMetric) {
     $supportedResponse = $application->handle(new Request(
@@ -205,6 +218,7 @@ $invalidQueries = [
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-01-01T00%3A00%3A00Z&to=2026-04-02T00%3A00%3A00Z', 'Intervalo superior a 90 dias deve ser rejeitado.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=1000-01-01T00%3A00%3A00%2B23%3A00&to=1000-01-02T00%3A00%3A00Z', 'A normalização UTC não pode sair do intervalo DATETIME do MariaDB.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=temperature%20OR%201%3D1', 'Métrica desconhecida deve ser rejeitada.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&device_id=%20&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z', 'device_id vazio deve ser rejeitado.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&page=0', 'page zero deve ser rejeitada.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&per_page=101', 'per_page acima de 100 deve ser rejeitado.'],
     ['/api/v1/telemetry?patient_id=pat-9921&patient_id=pat-other&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z', 'Parâmetro repetido deve ser rejeitado.'],
