@@ -12,12 +12,13 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 - [Modelo de dados MariaDB aprovado — Incremento 2 / Issue #28](database/modelo-dados-mariadb-v1-proposta.md)
 - [Execução de migrations, versionamento e rollback](../backend/database/migrations/README.md)
 - [Registro de decisões técnicas](decisions/README.md)
+- [Roteiro de demonstração ponta a ponta do Incremento 3 — Issue #52](runbooks/incremento-3-e2e.md)
 
 ## Estado dos incrementos
 
 - **Incremento 1 — Comunicação e coleta de dados:** concluído.
 - **Incremento 2 — Persistência e histórico:** concluído; fluxo local ponta a ponta comprovado na Issue #44.
-- **Incremento 3 — Acompanhamento e alertas determinísticos:** planejamento aprovado; contratos e decisões técnicas registrados em SC-ALERTS v1.0 e DEC-003. Execução acompanhada pela Issue #53.
+- **Incremento 3 — Acompanhamento e alertas determinísticos:** implementação integrada pela PR #55; demonstração ponta a ponta local e aprovação independente do QA estão pendentes na Issue #52.
 
 ## Segurança
 
