@@ -161,6 +161,10 @@ Alertas, vínculos de evidência, histórico do sistema e cursores são persisti
 
 A API injeta `AlertAccessContextInterface` e exige identidade autenticada + permissão server-side por paciente. O contexto padrão é `AnonymousAlertAccessContext`, que nega acesso; até a integração real com a Issue #25, as rotas não oferecem bypass anônimo. Os testes podem injetar doubles de autorização somente em ambiente de teste. Transições seguem SC-ALERTS v1.0 e registram ator/justificativa/histórico na mesma transação.
 
+### Roteiro da demonstração ponta a ponta
+
+O fluxo local completo — SmartBand → telemetria persistida → processamento SC-ALERTS → consulta de evidências → revisão humana → reinício MariaDB → deduplicação — está descrito em [docs/runbooks/incremento-3-e2e.md](../docs/runbooks/incremento-3-e2e.md). O roteiro usa exclusivamente dados sintéticos e um contexto de identidade de teste limitado ao loopback; não altera o contexto anônimo padrão da API e não substitui a Issue #25.
+
 ## Segurança e limites
 
 - O banco deve permanecer em ambiente local/controlado.
