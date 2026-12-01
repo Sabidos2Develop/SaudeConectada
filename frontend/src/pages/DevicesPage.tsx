@@ -13,9 +13,14 @@ export function DevicesPage() {
   const { can } = useAuth()
   const canManage = can('devices.manage')
   const [params] = useSearchParams()
-  const [patientId, setPatientId] = useState(params.get('patient_id') ?? '')
+  const initialPatientId = params.get('patient_id') ?? ''
+  const [patientId, setPatientId] = useState(initialPatientId)
+  const [patientIdInput, setPatientIdInput] = useState(initialPatientId)
   const [search, setSearch] = useState('')
+  const [searchInput, setSearchInput] = useState('')
   const [status, setStatus] = useState('')
+  const [statusInput, setStatusInput] = useState('')
+  const [refreshToken, setRefreshToken] = useState(0)
   const [devices, setDevices] = useState<Device[]>([])
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(0)
@@ -57,9 +62,18 @@ export function DevicesPage() {
     } finally {
       setLoading(false)
     }
-  }, [canManage, patientId, search, status, page])
+  }, [canManage, patientId, search, status, page, refreshToken])
 
   useEffect(() => { void load() }, [load])
+
+  useEffect(() => {
+    const requestedPatient = params.get('patient_id')
+    if (requestedPatient) {
+      setPatientId(requestedPatient)
+      setPatientIdInput(requestedPatient)
+      setRefreshToken((value) => value + 1)
+    }
+  }, [params])
 
   function openEdit(device: Device) {
     setEditDevice(device)
@@ -117,15 +131,15 @@ export function DevicesPage() {
         {canManage && <Button onClick={() => { setAssignOpen(true); setActionError('') }}>Associar SmartBand</Button>}
       </PageHeader>
 
-      <form onSubmit={(event) => { event.preventDefault(); setPage(1); void load() }} className="grid gap-3 rounded-2xl border border-sc-border bg-sc-surface p-4 md:grid-cols-[1fr_1fr_180px_auto]">
+      <form onSubmit={(event) => { event.preventDefault(); setPage(1); setPatientId(patientIdInput); setSearch(searchInput); setStatus(statusInput); setRefreshToken((value) => value + 1) }} className="grid gap-3 rounded-2xl border border-sc-border bg-sc-surface p-4 md:grid-cols-[1fr_1fr_180px_auto]">
         <label className="grid gap-1.5 text-xs text-sc-secondary">Identificador do paciente {canManage ? '(opcional)' : '(obrigatório)'}
-          <Input value={patientId} onChange={(event) => setPatientId(event.target.value)} placeholder="pat-9921" />
+          <Input value={patientIdInput} onChange={(event) => setPatientIdInput(event.target.value)} placeholder="pat-9921" />
         </label>
         <label className="grid gap-1.5 text-xs text-sc-secondary">Pesquisar dispositivo
-          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ID ou nome da SmartBand" />
+          <Input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="ID ou nome da SmartBand" />
         </label>
         <label className="grid gap-1.5 text-xs text-sc-secondary">Situação administrativa
-          <Select value={status} onChange={(event) => setStatus(event.target.value)}>
+          <Select value={statusInput} onChange={(event) => setStatusInput(event.target.value)}>
             <option value="">Todas</option><option value="active">Ativo</option><option value="inactive">Inativo</option>
           </Select>
         </label>
