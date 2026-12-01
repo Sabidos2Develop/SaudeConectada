@@ -46,6 +46,8 @@ $fixtureAlertId = null;
 
 try {
     if ($fixtureAlertId !== null) {
+        $pdo->prepare('DELETE FROM alert_history WHERE alert_id = :id')->execute(['id' => $fixtureAlertId]);
+        $pdo->prepare('DELETE FROM alert_evidence WHERE alert_id = :id')->execute(['id' => $fixtureAlertId]);
         $pdo->prepare('DELETE FROM alerts WHERE id = :id')->execute(['id' => $fixtureAlertId]);
     }
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
