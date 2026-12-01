@@ -198,8 +198,8 @@ $tests++;
 
 $minimumDeviceId = 'x';
 $maximumDeviceId = str_repeat('é', 128);
-$repository->addRecord(historyRecord('9007199254740996', 'pat-9921', 'spo2', 97, $timestamp, $minimumDeviceId));
-$repository->addRecord(historyRecord('9007199254740997', 'pat-9921', 'spo2', 96, $timestamp, $maximumDeviceId));
+$repository->addRecord(historyRecord('9007199254740996', 'pat-9921', 'heart_rate', 97, $timestamp, $minimumDeviceId));
+$repository->addRecord(historyRecord('9007199254740997', 'pat-9921', 'heart_rate', 96, $timestamp, $maximumDeviceId));
 
 foreach ([
     [$minimumDeviceId, '9007199254740996'],
