@@ -335,20 +335,6 @@ final class PdoDeviceRepository implements DeviceRepositoryInterface
         }
     }
 
-    private function currentDeviceAssignmentStart(string $assignmentId): string
-    {
-        $statement = $this->connection()->prepare(
-            'SELECT started_at_utc FROM device_patient_assignments
-             WHERE assignment_id = CAST(:assignment_id AS UNSIGNED)'
-        );
-        $statement->execute(['assignment_id' => $assignmentId]);
-        $value = $statement->fetchColumn();
-        if (!is_string($value)) {
-            throw new DevicePersistenceException('A associação criada não pôde ser recuperada.');
-        }
-        return $this->formatUtc($value);
-    }
-
     private function mapDevice(array $row): array
     {
         $assignmentId = $row['assignment_id'] === null ? null : (string) $row['assignment_id'];
