@@ -38,7 +38,8 @@ Abra `http://127.0.0.1:5173`. Use o mesmo hostname nos dois lados (`127.0.0.1` o
 | Rota | Tela | Dados/ações |
 |---|---|---|
 | `/` | Painel operacional | `GET /api/v1/dashboard/summary`; pacientes, dispositivos, alertas pendentes, telemetria recente e data de cálculo |
-| `/pacientes` | Pacientes | `GET /api/v1/patients`, detalhe, cadastro e atualização |
+| `/pacientes` | Pacientes | `GET /api/v1/patients`, pesquisa, paginação, cadastro e atualização |
+| `/pacientes/:patientId` | Perfil do paciente | `GET /api/v1/patients/detail?patient_id=` e atalhos para histórico, dispositivos e alertas |
 | `/dispositivos` | SmartBands | Listagem/detalhe, metadados, associação, reassociação e encerramento de vínculo |
 | `/prontuario` | Prontuário de telemetria | `GET /api/v1/telemetry` com paciente, período, `device_id`, métrica e paginação |
 | `/triagem` | Central de alertas | `GET /api/v1/alerts`, detalhe/evidências e `POST /api/v1/alerts/review` |
