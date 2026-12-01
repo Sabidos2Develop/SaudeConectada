@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SaudeConectada\Backend\Application;
 use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Security\UserSessionService;
 
 require dirname(__DIR__) . '/backend/vendor/autoload.php';
 
