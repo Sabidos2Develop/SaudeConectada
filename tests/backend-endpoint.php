@@ -64,7 +64,7 @@ final class InMemoryTelemetryRepository implements IdempotentTelemetryRepository
         return (string) count($this->records);
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
@@ -82,7 +82,7 @@ final class UnavailableTelemetryRepository implements IdempotentTelemetryReposit
         throw new PersistenceUnavailableException('safe test failure');
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
@@ -100,7 +100,7 @@ final class FailedTelemetryRepository implements IdempotentTelemetryRepositoryIn
         throw new TelemetryPersistenceException('safe test failure');
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
