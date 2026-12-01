@@ -6,7 +6,7 @@ use SaudeConectada\Backend\Database\PdoConnectionFactory;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-function usage(): never
+function usage(): void
 {
     fwrite(STDERR, "Uso: SAUDE_CONECTADA_PROVISION_PASSWORD=<senha> php backend/bin/provision-user.php --user-id=<id> --login=<login> --name=<nome> --role=<administrator|health_professional|viewer>\n");
     exit(2);
