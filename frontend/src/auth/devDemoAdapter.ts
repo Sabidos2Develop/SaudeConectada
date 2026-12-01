@@ -13,6 +13,7 @@ export function createDevDemoAdapter(): AuthAdapter {
 
   return {
     mode: 'demo',
+    supportsPasswordReset: true,
     restoreSession: async () => session,
     signIn: async () => {
       session = demoSession

@@ -17,6 +17,7 @@ const session: Session = { user: { id: 'u-1', displayName: 'Profissional Sintét
 function fakeAdapter(overrides: Partial<AuthAdapter> = {}): AuthAdapter {
   return {
     mode: 'official',
+    supportsPasswordReset: true,
     restoreSession: async () => null,
     signIn: async () => session,
     signOut: async () => {},

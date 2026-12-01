@@ -1,14 +1,20 @@
 /**
  * Contrato entre a aplicação e o mecanismo de autenticação.
  *
- * A estratégia oficial (sessão, token, renovação, papéis) é decidida na Issue #25.
- * A aplicação conhece apenas esta interface; quando a #25 for concluída, basta
- * fornecer um adaptador que a implemente. Nenhuma credencial é guardada aqui.
+ * O mecanismo oficial é o do backend (DEC-004, docs/api/user-authentication-http-v1.md):
+ * sessão no servidor, com cookie HttpOnly e token CSRF. A aplicação conhece apenas esta
+ * interface; nenhuma credencial é guardada por ela.
  */
 
+/** Papéis definidos pelo backend. O papel vem sempre do servidor, nunca de um campo do formulário. */
+export type UserRole = 'administrator' | 'health_professional' | 'viewer'
+
 export type Session = {
-  user: { id: string; displayName: string }
-  /** Permissões informadas pelo servidor. Servem só para ocultar ações na interface; a API autoriza toda operação. */
+  user: { id: string; displayName: string; role?: UserRole }
+  /**
+   * Permissões usadas só para ocultar ações na interface, derivadas do papel.
+   * A API autoriza toda operação, inclusive por paciente.
+   */
   permissions: readonly string[]
 }
 
@@ -18,6 +24,7 @@ export type AuthErrorCode =
   | 'invalid_credentials'
   | 'invalid_reset_token'
   | 'not_configured'
+  | 'rate_limited'
   | 'unavailable'
 
 export class AuthError extends Error {
@@ -38,6 +45,8 @@ export interface AuthAdapter {
   restoreSession(): Promise<Session | null>
   signIn(credentials: SignInCredentials): Promise<Session>
   signOut(): Promise<void>
+  /** `false` quando as contas são geridas por um operador e não há recuperação de senha pela aplicação. */
+  readonly supportsPasswordReset: boolean
   requestPasswordReset(email: string): Promise<void>
   resetPassword(resetToken: string, newPassword: string): Promise<void>
   /** Permite ao mecanismo oficial anexar o que for necessário a cada requisição da API. */

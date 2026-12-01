@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/AuthProvider'
-import { AuthField, AuthMessage, AuthShell, AuthSubmit, DataProtectionNotice, authLinkClass } from './AuthShell'
+import { AuthField, AuthMessage, AuthShell, AuthSubmit, DataProtectionNotice, authLinkClass, PasswordManagedByOperator } from './AuthShell'
 import { authErrorMessage } from './messages'
 
 const PASSWORD_RULE = 'Use pelo menos 8 caracteres, com letras e números.'
@@ -13,7 +13,7 @@ function passwordProblem(password: string, confirmation: string) {
 }
 
 export function ResetPasswordPage() {
-  const { resetPassword } = useAuth()
+  const { resetPassword, supportsPasswordReset } = useAuth()
   const [searchParams] = useSearchParams()
   const resetToken = searchParams.get('token') ?? ''
   const [status, setStatus] = useState<'idle' | 'submitting' | 'done'>('idle')
@@ -38,6 +38,8 @@ export function ResetPasswordPage() {
       setStatus('idle')
     }
   }
+
+  if (!supportsPasswordReset) return <PasswordManagedByOperator />
 
   if (status === 'done') {
     return (

@@ -13,6 +13,7 @@ const session: Session = { user: { id: 'u-1', displayName: 'Profissional Sintét
 function fakeAdapter(restored: Session | null): AuthAdapter {
   return {
     mode: 'official',
+    supportsPasswordReset: true,
     restoreSession: async () => restored,
     signIn: async () => session,
     signOut: async () => {},

@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
+import { Link } from 'react-router'
 import { BrandLogo } from '../../components/BrandLogo'
 
 /** Moldura comum das telas de acesso (Entrar, Recuperar acesso, Criar nova senha). */
@@ -72,3 +73,17 @@ export function DataProtectionNotice() {
 }
 
 export const authLinkClass = 'text-md font-medium text-sc-emerald hover:underline'
+
+/** Mostrada quando as contas são geridas por um operador e não há recuperação de senha pela aplicação. */
+export function PasswordManagedByOperator() {
+  return (
+    <AuthShell title="Recuperar acesso" description="As contas desta aplicação são criadas e mantidas pela administração da unidade.">
+      <div className="mt-4 space-y-4">
+        <AuthMessage tone="info">Para redefinir sua senha, procure o administrador da sua unidade.</AuthMessage>
+        <Link to="/entrar" className={`inline-block ${authLinkClass}`}>
+          Voltar para entrar
+        </Link>
+      </div>
+    </AuthShell>
+  )
+}

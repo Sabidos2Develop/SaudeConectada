@@ -11,7 +11,7 @@ function safeDestination(from: string | undefined) {
 }
 
 export function LoginPage() {
-  const { state, mode, signIn } = useAuth()
+  const { state, mode, signIn, supportsPasswordReset } = useAuth()
   const location = useLocation()
   const locationState = (location.state ?? {}) as LoginLocationState
   const [error, setError] = useState<string | null>(null)
@@ -45,12 +45,17 @@ export function LoginPage() {
           </AuthMessage>
         )}
 
-        <AuthField id="email" name="email" type="email" label="E-mail institucional" placeholder="seu.email@instituicao.org.br" autoComplete="username" required />
+        {/* O backend aceita qualquer identificador de login, não só e-mail; por isso o campo é de texto. */}
+        <AuthField id="email" name="email" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} maxLength={190} label="E-mail institucional" placeholder="seu.email@instituicao.org.br" autoComplete="username" required />
         <AuthField id="password" name="password" type="password" label="Senha de acesso" placeholder="••••••••••••" autoComplete="current-password" required />
 
-        <Link to="/recuperar-acesso" className={`inline-block ${authLinkClass}`}>
-          Esqueci minha senha
-        </Link>
+        {supportsPasswordReset ? (
+          <Link to="/recuperar-acesso" className={`inline-block ${authLinkClass}`}>
+            Esqueci minha senha
+          </Link>
+        ) : (
+          <p className="text-md text-sc-secondary">Esqueceu a senha? Procure o administrador da sua unidade.</p>
+        )}
 
         <label className="flex items-center gap-2.5 text-sm text-sc-secondary">
           <input type="checkbox" name="commitment" required className="size-[18px] shrink-0 rounded accent-sc-emerald" />
