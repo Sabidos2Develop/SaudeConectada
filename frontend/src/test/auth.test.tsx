@@ -140,7 +140,7 @@ describe('login e logout', () => {
 describe('sessão expirada', () => {
   it('um 401 da API encerra a sessão e pede nova autenticação', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'detalhe interno' } }), { status: 401 }),
+      new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'detalhe interno' } }), { status: 401, headers: { 'Content-Type': 'application/json' } }),
     )
     renderApp(fakeAdapter({ restoreSession: async () => session }))
     await screen.findByText('Acompanhamento preventivo')
