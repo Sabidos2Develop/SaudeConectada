@@ -72,6 +72,7 @@ O cliente deve enviar:
 - `Content-Type: application/json`
 - `Accept: application/json`
 - `Authorization: Bearer <device-token>` — obrigatório para POST; token provisionado por CLI, armazenado somente como SHA-256.
+- `Idempotency-Key: <16–128 caracteres>` — obrigatório para POST; gere chave única por evento e preserve chave/payload em todo retry.
 - Um objeto JSON correspondente ao contrato SC-TELEMETRY v1.0.
 - Uma única medição ou evento por requisição.
 
@@ -132,14 +133,16 @@ Em erros de validação, `error` também inclui `details`, uma lista de itens co
 |---:|---|---|
 | 400 | `invalid_json` / `invalid_payload` / `cors_origin_required` / `invalid_cors_preflight` | JSON malformado, raiz diferente de objeto ou preflight inválido |
 | 401 | `device_authentication_required` / `authentication_required` | Bearer inválido/ausente, sessão ausente ou inválida |
+| 409 | `idempotency_key_conflict` | A mesma chave foi usada com outro payload |
+| 429 | `rate_limit_exceeded` | Limite de login ou ingestão excedido; verificar `Retry-After` |
 | 403 | `patient_scope_forbidden` / `cors_origin_not_allowed` / `cors_header_not_allowed` | Sem concessão para o paciente, origem ou cabeçalho fora da allowlist |
 | 404 | `route_not_found` | Caminho não registrado |
 | 405 | `method_not_allowed` / `cors_method_not_allowed` | Método não permitido; inclui `Allow` quando aplicável |
 | 413 | `request_body_too_large` | Corpo acima de 1 MiB |
 | 415 | `unsupported_media_type` | Content-Type ausente ou diferente de `application/json` |
 | 426 | `https_required` | Ambiente de produção recebeu requisição sem transporte HTTPS reconhecido |
-| 422 | `telemetry_validation_failed` | Objeto incompatível com SC-TELEMETRY v1.0 |
-| 503 | `persistence_unavailable` | Não foi possível estabelecer conexão com MariaDB |
+| 422 | `telemetry_validation_failed` / `timestamp_out_of_policy` | Objeto inválido ou timestamp fora da política temporal |
+| 503 | `persistence_unavailable` / `rate_limit_unavailable` / `telemetry_policy_unconfigured` | MariaDB, rate limiter ou política temporal indisponível/mal configurada |
 | 500 | `persistence_failed` | INSERT ou commit não foi confirmado |
 | 500 | `internal_server_error` | Falha interna inesperada |
 
@@ -172,6 +175,7 @@ curl -i -X POST http://127.0.0.1:8080/api/v1/telemetry \
   -H "Content-Type: application/json" \
   -H "Accept: application/json" \
   -H "Authorization: Bearer <device-token-gerado-pelo-CLI>" \
+  -H "Idempotency-Key: <chave-aleatoria-por-evento>" \
   -d '{
     "schema_version": "1.0",
     "device_id": "smartband-01",
@@ -187,12 +191,11 @@ Com conexão e schema válidos, a resposta esperada é HTTP 201, com `persisted:
 
 ## Segurança e limites de escopo
 
-- O POST valida a credencial bearer do dispositivo, seu estado ativo e a associação ativa com o `patient_id` informado. `device_id` sozinho não autentica o remetente.
-- O GET valida a sessão de usuário e a concessão de leitura para o paciente antes de consultar o repository.
-- O ambiente `production` rejeita requisições sem sinal confiável de HTTPS; o servidor/proxy deve definir `HTTPS=on` ou executar na porta TLS 443 após a terminação TLS.
-- Mantenha o serviço em ambiente local/controlado até idempotência, rate limiting, política de timestamp/idade máxima, timeouts e validação do deployment HTTPS real serem concluídos e aprovados.
-- O banco não deve ser acessado diretamente pelo simulador ou frontend; apenas pela API PHP.
-- Não há fila ou broker intermediário.
-- Não há limites clínicos, diagnósticos ou regras de alerta.
-- O limite global do corpo é 1 MiB. Limites de frequência, idempotência, retentativas e idade máxima do evento permanecem pendentes na Issue #25.
-- O corpo da requisição não é escrito nos logs. Erros inesperados não expõem stack trace ou segredos.
+- O POST valida Bearer, credencial não expirada/revogada, dispositivo ativo e associação ativa ao `patient_id` do payload. `device_id` sozinho não autentica.
+- O GET valida sessão e concessão de leitura antes de consultar o repository.
+- O POST exige `Idempotency-Key`: retry idêntico retorna HTTP 200 e o mesmo `record_id`; conteúdo diferente com a mesma chave retorna 409.
+- Login limita 5 tentativas por identificador e 30 por IP peer em 15 minutos; ingestão limita 120 envios por minuto/dispositivo. Buckets são HMAC e não guardam IP/login em texto puro.
+- Timestamp até cinco minutos no futuro é aceito. Idade máxima offline é definida por `SAUDE_CONECTADA_TELEMETRY_MAX_AGE_SECONDS`, obrigatória em produção e definida conforme política de fila da equipe IoT.
+- Corpo máximo 1 MiB; timeout PHP padrão 30 s; timeout de instrução MariaDB padrão 10 s. Produção exige HTTPS reconhecido pelo servidor e allowlist CORS de origens HTTPS explícitas.
+- O banco não deve ser acessado diretamente pelo simulador ou frontend; apenas pela API PHP. Não há fila/broker intermediário nem regras clínicas nesta trilha.
+- O corpo não é escrito nos logs. O checklist de proxy/TLS e ambiente publicado está em `docs/deployment/security-hardening.md`; CI local não comprova o certificado/domínio real.
