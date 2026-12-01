@@ -119,7 +119,7 @@ describe('menu "Mais" do cabeçalho', () => {
     await user.click(within(nav).getByRole('button', { name: 'Mais' }))
     await user.click(within(nav).getByRole('link', { name: 'Relatórios IA' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Console IoT e simulador' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios de apoio por IA' })).toBeInTheDocument()
     const more = within(nav).getByRole('button', { name: 'Mais' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
     expect(more.className).toContain('sc-tab-active')
