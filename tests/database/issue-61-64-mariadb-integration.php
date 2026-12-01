@@ -251,7 +251,8 @@ try {
     $dashboard = $dashboardRepository->summary([$patientOne], $from, $to);
     issue6164Expect($dashboard['patients']['with_read_grant'] === 1, 'Dashboard deve receber somente um paciente com grant.');
     issue6164Expect($dashboard['alerts']['created_in_period'] === 2, 'Dashboard não pode agregar alertas fora do paciente autorizado.');
-    issue6164Expect($dashboard['alerts']['pending'] === 1, 'Estados pendentes devem incluir awaiting_human_review e não contar dismissed/resolved.');
+    issue6164Expect($dashboard['alerts']['pending_current'] === 1, 'Pendências atuais devem incluir awaiting_human_review e excluir estados terminais.');
+    issue6164Expect($dashboard['alerts']['pending_created_in_period'] === 1, 'Pendências criadas no período devem ser separadas da fila atual.');
     issue6164Expect($dashboard['devices']['currently_assigned'] === 1, 'Dashboard deve contar somente dispositivo associado ao paciente com grant.');
     issue6164Expect($dashboard['devices']['communication_state']['updated'] === 1, 'Dashboard deve derivar estado atualizado a partir do recebimento na associação atual.');
 
@@ -265,7 +266,7 @@ try {
     issue6164Expect($indicators['alert_timings']['time_to_resolution']['average_seconds'] === 120.0, 'Tempo de resolução deve ser calculado em segundos a partir da criação.');
 
     $empty = $dashboardRepository->summary([], $from, $to);
-    issue6164Expect($empty['patients']['with_read_grant'] === 0 && $empty['alerts']['created_in_period'] === 0, 'Escopo vazio deve retornar zeros sem revelar dados globais.');
+    issue6164Expect($empty['patients']['with_read_grant'] === 0 && $empty['alerts']['created_in_period'] === 0 && $empty['alerts']['pending_current'] === 0, 'Escopo vazio deve retornar zeros sem revelar dados globais.');
 
     echo "OK: MariaDB 11.4 active 1:1 assignments, reassignment history, communication state, scoped dashboard and indicators.\n";
 } finally {
