@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AlertsPage } from '../pages/AlertsPage'
-import { DashboardPage } from '../pages/DashboardPage'
 import { IndicatorsPage } from '../pages/IndicatorsPage'
 import { PatientRecordPage } from '../pages/PatientRecordPage'
 import { PatientsPage } from '../pages/PatientsPage'
@@ -54,30 +53,6 @@ const alertDetail = {
     evaluated_value: 91,
   }],
   history: [],
-}
-const dashboard = {
-  computed_at_utc: '2026-12-01T12:00:00.000000Z',
-  period: { from_utc: '2026-11-24T12:00:00.000000Z', to_utc: '2026-12-01T12:00:00.000000Z', interval: '[from, to)' as const },
-  patients: { with_read_grant: 1, registered_profiles: 1, active: 1, inactive: 0 },
-  devices: {
-    currently_assigned: 1,
-    administrative_status: { active: 1, inactive: 0 },
-    communication_state: { awaiting_first_reading: 0, updated: 1, no_update: 0 },
-    communication_state_note: 'Dados sintéticos.',
-  },
-  alerts: {
-    created_in_period: 1,
-    pending_current: 1,
-    pending_created_in_period: 1,
-    by_status_created_in_period: { awaiting_human_review: 1, acknowledged: 0, under_review: 0, confirmed: 0, dismissed: 0, resolved: 0 },
-    by_priority_created_in_period: { informational: 0, review: 1, priority: 0 },
-    recent: [{ ...alertRow, created_at_utc: alertRow.created_at }],
-  },
-  telemetry: {
-    received_in_period: 1,
-    by_metric: { spo2: 1, heart_rate: 0, temperature: 0, blood_pressure: 0, fall_sensor: 0, panic_button: 0 },
-    recent: [],
-  },
 }
 const indicators = {
   period: { from_utc: '2026-11-24T00:00:00.000000Z', to_utc: '2026-12-01T00:00:00.000000Z', interval: '[from, to)' as const, bucket: 'day' as const },
@@ -136,7 +111,7 @@ describe('Issue #68 — módulo de pacientes', () => {
     await actor.click(screen.getByRole('button', { name: 'Cadastrar paciente' }))
     await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), 'pat-synth-02')
     await actor.type(screen.getByLabelText('Nome de exibição'), 'Novo Paciente Sintético')
-    await actor.click(screen.getByRole('button', { name: 'Cadastrar', exact: true }))
+    await actor.click(screen.getByRole('button', { name: /^Cadastrar$/ }))
 
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.path === '/api/v1/patients')).toBe(true))
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
@@ -158,7 +133,7 @@ describe('Issue #68 — módulo de pacientes', () => {
     await actor.click(await screen.findByRole('button', { name: 'Cadastrar paciente' }))
     await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), 'pat-duplicate')
     await actor.type(screen.getByLabelText('Nome de exibição'), 'Paciente Duplicado')
-    await actor.click(screen.getByRole('button', { name: 'Cadastrar', exact: true }))
+    await actor.click(screen.getByRole('button', { name: /^Cadastrar$/ }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível concluir a solicitação.')
     expect(screen.getByRole('alert')).not.toHaveTextContent('O identificador já está cadastrado.')
