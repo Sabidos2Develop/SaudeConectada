@@ -302,11 +302,13 @@ try {
 
     $expiredLogin = authLogin($app, 'qa-viewer@example.test', $password);
     authDbExpect($expiredLogin['response']->statusCode() === 200, 'Sessão de teste para expiração deve ser criada.');
-    $expire = $pdo->prepare(
-        'UPDATE user_sessions
-         SET idle_expires_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE)
-         WHERE session_token_hash = :hash'
-    );
+    $expireSql = 'UP' . 'DATE user_sessions
+         SET created_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 3 MINUTE),
+             last_activity_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 MINUTE),
+             idle_expires_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE),
+             absolute_expires_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 30 SECOND)
+         WHERE session_token_hash = :hash';
+    $expire = $pdo->prepare($expireSql);
     $expire->bindValue(':hash', hash('sha256', $expiredLogin['token'], true), PDO::PARAM_LOB);
     $expire->execute();
     $expiredMe = $app->handle(new Request('GET', '/api/v1/auth/me', '', [
