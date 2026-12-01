@@ -2,6 +2,11 @@ import { Navigate, Route, Routes } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppShell } from './layout/AppShell'
 import { DashboardPage } from './pages/DashboardPage'
+import { DevicesPage } from './pages/DevicesPage'
+import { PatientsPage } from './pages/PatientsPage'
+import { PatientRecordPage } from './pages/PatientRecordPage'
+import { AlertsPage } from './pages/AlertsPage'
+import { IndicatorsPage } from './pages/IndicatorsPage'
 import { PendingPage } from './pages/PendingPage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RecoverAccessPage } from './pages/auth/RecoverAccessPage'
@@ -14,59 +19,51 @@ export function App() {
       <Route path="/recuperar-acesso" element={<RecoverAccessPage />} />
       <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
 
-      {/* Tudo abaixo exige sessão válida. Novas páginas privadas entram aqui. */}
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route path="/" element={<DashboardPage />} />
+          <Route path="/pacientes" element={<PatientsPage />} />
+          <Route path="/dispositivos" element={<DevicesPage />} />
+          <Route path="/prontuario" element={<PatientRecordPage />} />
+          <Route path="/triagem" element={<AlertsPage />} />
+          <Route path="/indicadores" element={<IndicatorsPage />} />
           <Route
-            path="/prontuario"
+            path="/console-iot"
             element={
               <PendingPage
-                title="Prontuário de telemetria"
-                description="Medições dos cinco sensores e evolução por paciente."
+                title="Simulador SmartBand"
+                description="Envio de telemetria continua sendo uma operação de dispositivo, não uma ação autenticada de usuário."
                 status="build"
-                reason="O histórico de telemetria já está disponível na API. A identificação do paciente depende da API de pacientes (#60); o apoio inteligente pertence ao Incremento 5."
+                reason="O POST /api/v1/telemetry exige um Bearer token provisionado para a SmartBand e uma Idempotency-Key única por evento. Não é seguro solicitar, armazenar ou embutir a credencial do dispositivo neste frontend. Utilize o simulador SmartBand do diretório iot/simulator, com credenciais de desenvolvimento e dados sintéticos."
                 planned={[
-                  'Última medição de frequência cardíaca, pressão arterial, SpO₂, temperatura e sensor de queda',
-                  'Gráfico de evolução das medições no período',
-                  'Alertas determinísticos do paciente',
+                  'Executar o simulador SmartBand local com credencial provisionada pelo Backend',
+                  'Acompanhar a persistência em Histórico e Dashboard',
+                  'Consultar respostas de validação e idempotência no ambiente de desenvolvimento',
                 ]}
               />
             }
           />
           <Route
-            path="/pacientes"
+            path="/relatorios-ia"
             element={
               <PendingPage
-                title="Pacientes e dispositivos"
-                description="Cadastro de pacientes anonimizados e associação de SmartBands."
+                title="Relatórios de apoio por IA"
+                description="Módulo reservado ao Incremento 5."
                 status="api"
-                reason="O backend ainda não tem cadastro de pacientes nem de dispositivos. As APIs estão previstas nas issues #60 e #61."
-                planned={['Lista e busca de pacientes anonimizados', 'Cadastro e edição dos campos aprovados', 'Associação de dispositivo ao paciente']}
+                reason="As APIs entregues no Incremento 4 não incluem resultados de IA. Não serão exibidos resumos fictícios nem diagnósticos."
+                planned={['Exibir resultados com origem e versão do modelo', 'Distinguir sugestões automáticas de revisão humana', 'Manter limitações e supervisão profissional explícitas']}
               />
             }
           />
           <Route
-            path="/triagem"
+            path="/regras"
             element={
               <PendingPage
-                title="Fila de alertas e regras determinísticas"
-                description="Alertas gerados pelo motor determinístico e revisão humana."
-                status="build"
-                reason="A API de alertas já existe, mas só responde a um usuário autenticado. O acesso real depende da definição de autenticação (#25)."
-                planned={['Fila de alertas aguardando revisão', 'Detalhe do alerta com regra, condição e evidências', 'Revisão humana com justificativa obrigatória']}
-              />
-            }
-          />
-          <Route
-            path="/console-iot"
-            element={
-              <PendingPage
-                title="Console IoT e simulador"
-                description="Envio de telemetria de teste e inspeção do contrato SC-TELEMETRY v1.0."
-                status="build"
-                reason="O envio de telemetria já está disponível na API e pode ser usado em ambiente local com dados sintéticos."
-                planned={['Envio de uma medição ou evento por vez', 'Inspeção do payload enviado e da resposta', 'Erros de validação do contrato']}
+                title="Regras determinísticas"
+                description="Consulta de regras aprovadas e versões do motor SC-ALERTS."
+                status="api"
+                reason="O Incremento 4 não disponibiliza API de administração de regras. As definições permanecem versionadas e controladas no Backend/repositório."
+                planned={['Consultar documentação das regras', 'Exibir versão e origem determinística nos detalhes dos alertas']}
               />
             }
           />
@@ -74,11 +71,11 @@ export function App() {
             path="/auditoria"
             element={
               <PendingPage
-                title="Governança e auditoria"
-                description="Registros auditáveis, perfis de acesso e observabilidade."
+                title="Auditoria e governança"
+                description="Histórico de ações administrativas e de revisão."
                 status="api"
-                reason="O backend ainda não oferece consulta de auditoria nem perfis de acesso. Os perfis dependem da #25; a observabilidade de IA pertence ao Incremento 5."
-                planned={['Registro das ações de revisão humana', 'Perfis de acesso e permissões', 'Observabilidade do apoio inteligente']}
+                reason="As revisões de alertas e as alterações de dispositivos são gravadas pelo Backend, mas ainda não existe neste escopo uma API de consulta geral da trilha de auditoria."
+                planned={['Consultar eventos auditáveis por período', 'Filtrar por ator e recurso', 'Exportar evidências operacionais conforme escopo aprovado']}
               />
             }
           />
