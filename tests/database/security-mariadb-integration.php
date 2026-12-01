@@ -116,7 +116,7 @@ try {
         $session->execute([
             'token_hash' => $tokenHash, 'user_id' => $userId, 'created' => $now,
             'last_activity' => $now, 'idle_expires' => '2026-11-30 12:30:00.000000',
-            'absolute_expires' => '2026-11-30 24:00:00.000000',
+            'absolute_expires' => '2026-12-01 00:00:00.000000',
         ]);
         securityDbRejects(
             static fn () => $session->execute([
