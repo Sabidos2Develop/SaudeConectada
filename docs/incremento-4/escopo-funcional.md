@@ -356,6 +356,7 @@ A tabela distingue implementação, evidência de validação e aceite total do 
 - [API HTTP de telemetria/histórico](../api/telemetry-http-api-v1.md)
 - [SC-ALERTS v1.0](../contracts/deterministic-alerts-v1.md)
 - [API de cadastro e consulta de pacientes — Issue #60](../api/patient-http-api-v1.md)
+- [API de dispositivos, dashboard e indicadores — Issues #61, #63 e #64](../api/incremento-4-devices-dashboard-indicators-v1.md)
 - [Autenticação de usuários — API v1](../api/user-authentication-http-v1.md)
 - [Issue #25 — Segurança e operação local](https://github.com/Sabidos2Develop/SaudeConectada/issues/25)
 - [Issues #58–#65 do Incremento 4](https://github.com/Sabidos2Develop/SaudeConectada/issues)
@@ -379,4 +380,3 @@ A tabela distingue implementação, evidência de validação e aceite total do 
 
 **Status desta versão:** baseline funcional do Backend #60–#64 definida. A validação de código e banco desta entrega aguarda CI/QA; o Front-end #65 continua em andamento. O Incremento 4 global permanece aberto até a conclusão do Front-end e validação integrada.
 
-**Status atual: minuta em revisão, não baseline consolidada.** As definições operacionais da #61 foram formalmente aprovadas pelo responsável de Produto e registradas na [Issue #61](https://github.com/Sabidos2Develop/SaudeConectada/issues/61#issuecomment-7301212662). A semântica de alertas pendentes foi alinhada ao SC-ALERTS v1.0: contam os estados ativos `awaiting_human_review`, `acknowledged`, `under_review` e `confirmed`; `dismissed` e `resolved` são terminais. O gerenciamento de dispositivos está restrito a `administrator`, e agregações usam concessões explícitas `can_read` antes do cálculo, sem acesso clínico implícito para administradores. Permanecem pendentes as decisões sobre população/eventos e período de referência para tempo até reconhecimento/resolução, a definição de acompanhamento, e as dimensões/períodos/unidades finais dos indicadores #63/#64. Sem essas definições, Backend, Front-end e QA ainda não conseguem estimar e executar integralmente esses indicadores sem lacunas funcionais. Não encerrar a Issue #58 antes dos pareceres e registros restantes.
