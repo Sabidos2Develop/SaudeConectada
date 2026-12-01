@@ -212,7 +212,7 @@ final class UserSessionService
 
         try {
             $expected = $this->currentCsrfToken();
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             // Missing or invalid server-side key must deny mutations.
             return false;
         }
