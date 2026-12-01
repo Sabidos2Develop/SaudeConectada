@@ -130,6 +130,7 @@ final class PdoIndicatorsRepository implements IndicatorsRepositoryInterface
                       AND created_at_utc < :ack_cutoff
                     GROUP BY alert_id
                  ) ack ON ack.alert_id = a.id
+                       AND ack.first_ack_at_utc >= a.created_at_utc
                  LEFT JOIN (
                     SELECT alert_id, MIN(created_at_utc) AS first_resolved_at_utc
                     FROM alert_history
@@ -138,6 +139,7 @@ final class PdoIndicatorsRepository implements IndicatorsRepositoryInterface
                       AND created_at_utc < :resolved_cutoff
                     GROUP BY alert_id
                  ) resolved ON resolved.alert_id = a.id
+                       AND resolved.first_resolved_at_utc >= a.created_at_utc
                  WHERE a.patient_id IN (' . $scope['sql'] . ')
                    AND a.created_at_utc >= :from_utc
                    AND a.created_at_utc < :to_utc'
