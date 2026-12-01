@@ -49,17 +49,6 @@ const adapter: AuthAdapter = {
   resetPassword: async () => {},
 }
 
-function renderDashboard() {
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-    new Response(JSON.stringify({ data: summary }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-  )
-  return render(
-    <MemoryRouter initialEntries={['/']}>
-      <AuthProvider adapter={adapter}><App /></AuthProvider>
-    </MemoryRouter>,
-  )
-}
-
 afterEach(() => vi.restoreAllMocks())
 
 describe('dashboard operacional', () => {
