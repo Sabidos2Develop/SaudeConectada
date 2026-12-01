@@ -104,6 +104,8 @@ jobs:
       - name: Executar rollbacks compensatórios em banco descartável
         run: |
           php backend/bin/migrate.php rollback --confirm
+          php tests/database/issue-61-64-mariadb-integration.php --expect-0006-rolled-back
+          php backend/bin/migrate.php rollback --confirm
           php tests/database/rate-limits-mariadb-integration.php --expect-rate-limits-rolled-back
           php backend/bin/migrate.php rollback --confirm
           php tests/database/security-mariadb-integration.php --expect-security-rolled-back
@@ -126,6 +128,7 @@ jobs:
           php tests/database/security-mariadb-integration.php
           php tests/database/rate-limits-mariadb-integration.php
           php tests/database/authentication-mariadb-integration.php
+          php tests/database/issue-61-64-mariadb-integration.php
           php backend/bin/migrate.php status
 
       - name: Validar consulta por HTTP real via socket
