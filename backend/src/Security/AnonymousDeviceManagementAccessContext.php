@@ -11,6 +11,11 @@ final class AnonymousDeviceManagementAccessContext implements DeviceManagementAc
         return null;
     }
 
+    public function canReadDevicesForPatient(string $patientId): bool
+    {
+        return false;
+    }
+
     public function canManageDevices(): bool
     {
         return false;
