@@ -17,6 +17,23 @@ function authExpect(bool $condition, string $message): void
 $app = new Application();
 $tests = 0;
 
+$previousEnvironment = getenv('SAUDE_CONECTADA_APP_ENV');
+putenv('SAUDE_CONECTADA_APP_ENV=production');
+$productionCookie = (new UserSessionService())->sessionCookieHeader(str_repeat('a', 64));
+authExpect(
+    str_starts_with($productionCookie, '__Host-SC_SESSION=')
+    && str_contains($productionCookie, 'Secure')
+    && str_contains($productionCookie, 'HttpOnly')
+    && str_contains($productionCookie, 'Path=/'),
+    'Cookie fora de development/test deve usar prefixo __Host-, Secure, HttpOnly e Path=/.'
+);
+if ($previousEnvironment === false) {
+    putenv('SAUDE_CONECTADA_APP_ENV');
+} else {
+    putenv('SAUDE_CONECTADA_APP_ENV=' . $previousEnvironment);
+}
+$tests++;
+
 $meAnonymous = $app->handle(new Request('GET', '/api/v1/auth/me'));
 authExpect($meAnonymous->statusCode() === 401, 'GET /auth/me deve exigir sessão.');
 authExpect($meAnonymous->header('Cache-Control') === 'no-store', 'Resposta de identidade não deve ser armazenada em cache.');
