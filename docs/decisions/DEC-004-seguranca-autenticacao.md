@@ -1,7 +1,7 @@
 # DEC-004 — Autenticação, autorização e segurança operacional da API
 
 - **Data:** 30/11/2026
-- **Status:** proposta técnica para revisão do responsável do projeto; ainda não aprovada para implementação definitiva
+- **Status:** aprovada pelo responsável do projeto em 30/11/2026; implementação incremental sujeita a QA independente
 - **Issue principal:** [#25 — Segurança pré-publicação](https://github.com/Sabidos2Develop/SaudeConectada/issues/25)
 - **Issues relacionadas:** #49, #50, #60, #61 e #66
 - **Stack considerada:** PHP 8 puro, MariaDB 11.4, REST HTTP + JSON e SmartBand via conexão direta
@@ -152,13 +152,15 @@ Não alterar migrations 0001/0002/0003 já integradas. Migrations novas devem se
 6. **QA independente:** testes negativos de credencial ausente, expirada, revogada e cruzada; troca de device_id/patient_id; escala de privilégios; leitura cruzada de paciente; CSRF; rate limit; repetição de idempotency key; payload excessivo; logs sem segredo; migração/rollback e regressão completa em MariaDB 11.4 e HTTP por socket.
 7. **Liberação:** documentação de deployment e checklist de segurança revisados; nenhuma exposição pública antes de todas as etapas e aprovação de QA.
 
-## 10. Pontos que exigem validação do responsável
+## 10. Aprovação e parâmetros operacionais a validar durante a implementação
 
-- Confirmar os papéis iniciais `administrator`, `health_professional` e `viewer` e a matriz de permissões proposta.
-- Confirmar sessão stateful por cookie HttpOnly/CSRF para o Front-end, sem JWT próprio.
-- Confirmar que o cadastro/vínculo de dispositivos será a fonte compartilhada com Issue #61.
-- Validar com o agente IoT por quanto tempo uma SmartBand pode acumular eventos offline antes de definir idade máxima de telemetria.
-- Ajustar limites de frequência com base na frequência de envio real, mantendo defaults configuráveis.
+O responsável do projeto aprovou em 30/11/2026 a arquitetura desta DEC e a matriz inicial de papéis `administrator`, `health_professional` e `viewer`, incluindo as permissões descritas na seção 4. Também foram aprovados sessão stateful por cookie HttpOnly/CSRF para usuários, credenciais opacas independentes para dispositivos e o compartilhamento do modelo de dispositivos com a Issue #61.
+
+Permanecem como parâmetros de implementação/validação, sem alterar os princípios aprovados:
+- Validar com o agente IoT por quanto tempo uma SmartBand pode acumular eventos offline antes de definir a idade máxima de telemetria aceita.
+- Ajustar limites de frequência com base na frequência real de envio, mantendo defaults configuráveis.
+- Verificar compatibilidade de SameSite, origem do Front-end e proxy/TLS no deployment final.
+- Confirmar os valores de expiração configuráveis (30 minutos de inatividade e 12 horas absolutas) nos testes e na experiência do Front-end.
 
 ## Referências de segurança
 
@@ -168,4 +170,4 @@ Não alterar migrations 0001/0002/0003 já integradas. Migrations novas devem se
 
 ---
 
-**Nota:** esta DEC é uma proposta técnica versionada para revisão. A criação do documento não significa que autenticação, autorização ou segurança pré-publicação já estejam implementadas, aprovadas ou liberadas.
+**Nota:** a arquitetura está aprovada pelo responsável do projeto; sua implementação ainda não está concluída. A aprovação da DEC não significa que autenticação, autorização ou segurança pré-publicação já estejam disponíveis ou que a API esteja liberada para exposição pública/uso de dados reais.
