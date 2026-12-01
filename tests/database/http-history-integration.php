@@ -21,6 +21,10 @@ $token = bin2hex(random_bytes(5));
 $deviceId = 'qa-history-' . $token;
 $patientId = 'qa-patient-' . $token;
 $otherPatientId = 'qa-other-' . $token;
+$emptyPatientId = 'qa-no-record-' . $token;
+$userId = 'qa-history-user-' . $token;
+$grantorId = 'qa-history-admin-' . $token;
+$sessionToken = bin2hex(random_bytes(32));
 $repository = new PdoTelemetryRepository(
     static fn (): PDO => PdoConnectionFactory::fromEnvironment()
 );
@@ -30,6 +34,40 @@ $measuredAt = '2026-11-17 17:48:29.753000';
 $insertedIds = [];
 
 try {
+    foreach ([
+        [$userId, 'QA History User', 'health_professional'],
+        [$grantorId, 'QA History Admin', 'administrator'],
+    ] as [$id, $name, $role]) {
+        $pdo->prepare(
+            'INSERT INTO users (user_id, login_identifier, display_name, password_hash, role, status, created_at_utc, updated_at_utc)
+             VALUES (:user_id, :login_identifier, :display_name, :password_hash, :role, \'active\', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+        )->execute([
+            'user_id' => $id,
+            'login_identifier' => $id,
+            'display_name' => $name,
+            'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+            'role' => $role,
+        ]);
+    }
+    $session = $pdo->prepare(
+        'INSERT INTO user_sessions
+            (session_token_hash, user_id, created_at_utc, last_activity_at_utc, idle_expires_at_utc, absolute_expires_at_utc)
+         VALUES (:token_hash, :user_id, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6),
+            DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE), DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 12 HOUR))'
+    );
+    $session->bindValue(':token_hash', hash('sha256', $sessionToken, true), PDO::PARAM_LOB);
+    $session->bindValue(':user_id', $userId, PDO::PARAM_STR);
+    $session->execute();
+    $grant = $pdo->prepare(
+        'INSERT INTO user_patient_access
+            (user_id, patient_id, can_read, can_review_alerts, can_manage_patient, is_active,
+             granted_by_user_id, created_at_utc, updated_at_utc)
+         VALUES (:user_id, :patient_id, 1, 0, 0, 1, :grantor, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+    );
+    foreach ([$patientId, $emptyPatientId] as $grantedPatientId) {
+        $grant->execute(['user_id' => $userId, 'patient_id' => $grantedPatientId, 'grantor' => $grantorId]);
+    }
+
     $fixtures = [
         [
             'metric' => 'spo2',
@@ -89,7 +127,9 @@ try {
     ];
     $makeRequest = static fn (array $parameters): Request => new Request(
         'GET',
-        '/api/v1/telemetry?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986)
+        '/api/v1/telemetry?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986),
+        '',
+        ['Cookie' => 'SC_SESSION=' . $sessionToken]
     );
 
     $firstPage = $application->handle($makeRequest($baseParameters + ['per_page' => 2]));
@@ -186,19 +226,19 @@ try {
     $injectionParameters['patient_id'] = "' OR 1=1 --";
     $injectionResponse = $application->handle($makeRequest($injectionParameters));
     $injectionBody = json_decode($injectionResponse->body(), true, 512, JSON_THROW_ON_ERROR);
-    expectHistoryIntegration($injectionBody['data'] === [], 'Entrada semelhante a SQL injection deve ser tratada como valor literal.');
+    expectHistoryIntegration($injectionResponse->statusCode() === 403, 'Identificador arbitrário/SQL-like sem concessão deve ser negado antes da consulta.');
 
     $otherPatientParameters = $baseParameters;
     $otherPatientParameters['patient_id'] = $otherPatientId;
     $otherPatientResponse = $application->handle($makeRequest($otherPatientParameters));
     $otherPatientBody = json_decode($otherPatientResponse->body(), true, 512, JSON_THROW_ON_ERROR);
     expectHistoryIntegration(
-        array_column($otherPatientBody['data'], 'id') === [$insertedIds[3]],
-        'A consulta deve retornar somente registros do paciente solicitado.'
+        $otherPatientResponse->statusCode() === 403,
+        'A consulta de outro paciente sem concessão deve retornar HTTP 403 sem revelar registros.'
     );
 
     $emptyParameters = $baseParameters;
-    $emptyParameters['patient_id'] = 'qa-no-record-' . $token;
+    $emptyParameters['patient_id'] = $emptyPatientId;
     $emptyResponse = $application->handle($makeRequest($emptyParameters));
     $emptyBody = json_decode($emptyResponse->body(), true, 512, JSON_THROW_ON_ERROR);
     expectHistoryIntegration($emptyResponse->statusCode() === 200, 'Histórico vazio deve retornar HTTP 200.');
@@ -215,4 +255,10 @@ try {
         'DELETE FROM telemetry_records WHERE device_id = :device_id'
     );
     $cleanup->execute([':device_id' => $deviceId]);
+    $pdo->prepare('DELETE FROM user_patient_access WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+    $pdo->prepare('DELETE FROM user_sessions WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+    $pdo->prepare('DELETE FROM users WHERE user_id IN (:user_id, :grantor_id)')->execute([
+        'user_id' => $userId,
+        'grantor_id' => $grantorId,
+    ]);
 }

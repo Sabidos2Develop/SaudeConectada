@@ -17,10 +17,14 @@ function expectHttpPdoIntegration(bool $condition, string $message): void
 }
 
 $pdo = PdoConnectionFactory::fromEnvironment();
-$patientId = 'qa-http-pdo-' . bin2hex(random_bytes(6));
+$suffix = bin2hex(random_bytes(6));
+$patientId = 'qa-http-pdo-' . $suffix;
+$deviceId = 'qa-http-smartband-' . $suffix;
+$grantorId = 'qa-http-admin-' . $suffix;
+$deviceToken = bin2hex(random_bytes(32));
 $payload = [
     'schema_version' => '1.0',
-    'device_id' => 'qa-http-smartband',
+    'device_id' => $deviceId,
     'patient_id' => $patientId,
     'metric' => 'spo2',
     'value' => 97.5,
@@ -37,12 +41,42 @@ $request = new Request(
     [
         'Content-Type' => 'application/json',
         'Accept' => 'application/json',
+        'Authorization' => 'Bearer ' . $deviceToken,
     ]
 );
 
 $recordId = null;
 
 try {
+    $pdo->prepare(
+        'INSERT INTO patients (patient_id, display_name, status, created_at, updated_at)
+         VALUES (:patient_id, :display_name, \'active\', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+    )->execute(['patient_id' => $patientId, 'display_name' => 'QA patient ' . $suffix]);
+    $pdo->prepare(
+        'INSERT INTO users (user_id, login_identifier, display_name, password_hash, role, status, created_at_utc, updated_at_utc)
+         VALUES (:user_id, :login_identifier, :display_name, :password_hash, \'administrator\', \'active\', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+    )->execute([
+        'user_id' => $grantorId,
+        'login_identifier' => $grantorId,
+        'display_name' => 'QA Device Grantor',
+        'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+    ]);
+    $pdo->prepare(
+        'INSERT INTO devices (device_id, display_name, status, created_at_utc, updated_at_utc)
+         VALUES (:device_id, :display_name, \'active\', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+    )->execute(['device_id' => $deviceId, 'display_name' => 'QA SmartBand']);
+    $credential = $pdo->prepare(
+        'INSERT INTO device_credentials (device_id, token_hash, label, created_at_utc, expires_at_utc)
+         VALUES (:device_id, :token_hash, \'qa-http\', UTC_TIMESTAMP(6), DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 DAY))'
+    );
+    $credential->bindValue(':device_id', $deviceId, PDO::PARAM_STR);
+    $credential->bindValue(':token_hash', hash('sha256', $deviceToken, true), PDO::PARAM_LOB);
+    $credential->execute();
+    $pdo->prepare(
+        'INSERT INTO device_patient_assignments (device_id, patient_id, assigned_by_user_id, started_at_utc)
+         VALUES (:device_id, :patient_id, :grantor_id, UTC_TIMESTAMP(6))'
+    )->execute(['device_id' => $deviceId, 'patient_id' => $patientId, 'grantor_id' => $grantorId]);
+
     $response = $application->handle($request);
     $body = json_decode($response->body(), true, 512, JSON_THROW_ON_ERROR);
 
@@ -94,4 +128,10 @@ try {
         $delete = $pdo->prepare('DELETE FROM telemetry_records WHERE id = :id');
         $delete->execute(['id' => $recordId]);
     }
+    $pdo->prepare('DELETE FROM device_patient_assignments WHERE device_id = :device_id')->execute(['device_id' => $deviceId]);
+    $pdo->prepare('DELETE FROM device_credentials WHERE device_id = :device_id')->execute(['device_id' => $deviceId]);
+    $pdo->prepare('DELETE FROM security_audit_events WHERE target_id = :device_id OR actor_id = :device_id')->execute(['device_id' => $deviceId]);
+    $pdo->prepare('DELETE FROM devices WHERE device_id = :device_id')->execute(['device_id' => $deviceId]);
+    $pdo->prepare('DELETE FROM patients WHERE patient_id = :patient_id')->execute(['patient_id' => $patientId]);
+    $pdo->prepare('DELETE FROM users WHERE user_id = :user_id')->execute(['user_id' => $grantorId]);
 }
