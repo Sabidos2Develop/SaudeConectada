@@ -15,6 +15,10 @@ Use IDs sequenciais, por exemplo: DEC-001. Cada registro deve conter data, statu
 
 - [DEC-003 — Motor determinístico PHP e alertas SC-ALERTS v1.0](DEC-003-motor-deterministico-php-alertas.md) — aprovada tecnicamente pelo líder do projeto para orientar as Issues #46–#52; não aprova parâmetros clínicos.
 
+## Decisão transversal em revisão
+
+- [DEC-004 — Autenticação, autorização e segurança operacional da API](DEC-004-seguranca-autenticacao.md) — proposta técnica vinculada à Issue #25; aguarda revisão do responsável do projeto.
+
 ## Decisões e dependências transversais
 
 - A Issue #25 acompanha autenticação/autorização de dispositivos e usuários, isolamento por paciente, HTTPS e controles pré-publicação.
