@@ -4,7 +4,6 @@ import { getPatient, type Patient } from '../api/incremento4'
 import { ErrorState, LoadingState, formatDateTime } from '../components/ApiStates'
 import { PageHeader } from '../components/PageHeader'
 import { Badge } from '../components/ui/badge'
-import { Button } from '../components/ui/button'
 import { ApiError } from '../lib/http'
 
 export function PatientDetailPage() {
