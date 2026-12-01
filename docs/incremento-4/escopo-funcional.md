@@ -292,18 +292,24 @@ A Issue #25 está encerrada para o modo local. As novas rotas devem reutilizar a
 
 ## 13. Critérios de aceite do Incremento 4 (nível macro)
 
-- [ ] Escopo, perfis e permissões revisados; uso dos controles locais já integrados pela Issue #25 confirmado para todos os módulos.
-- [ ] Navegação, telas e jornadas do MVP aprovadas.
-- [ ] Contratos consumidos pelo Front-end aprovados por Backend, Front-end e QA.
-- [ ] API de pacientes com modelo mínimo aprovado, pesquisa, paginação e autorização.
-- [ ] API de dispositivos e histórico de associação com regra de comunicação aprovada.
-- [ ] Histórico de telemetria com filtros, paginação e as seis métricas preservados.
-- [ ] Dashboard com fórmulas e fontes reproduzíveis.
-- [ ] Indicadores/relatórios com fórmula, dimensão, período e limitações documentadas.
-- [ ] Testes unitários e integração MariaDB/HTTP aprovados.
-- [ ] Regressão de SC-TELEMETRY v1.0 e SC-ALERTS v1.0 aprovada.
-- [ ] QA independente aprovou experiência, contratos, autorização e cálculos.
-- [ ] Documentação e runbooks atualizados.
+A tabela separa a existência de implementação na `main`, a evidência de validação de cada entrega e o aceite global do Incremento 4. Uma PR integrada ou um workflow verde não significa, isoladamente, que todos os critérios da Issue correspondente foram aceitos.
+
+| Critério | Implementação/integracão atual | Validação e aceite |
+|---|---|---|
+| Escopo, perfis, permissões e segurança transversal | **Parcial.** Autenticação de usuários, sessões, papéis, concessões por paciente, autenticação de SmartBands, CSRF e controles operacionais do modo local foram integrados. | **Issue #25 encerrada** para o escopo exclusivamente local. O mapeamento específico de permissões para dispositivos, dashboard e relatórios ainda precisa ser definido e validado. |
+| Navegação, telas e jornadas do MVP | **Documentado como proposta** nesta minuta. | **Pendente.** Aprovação de Produto, Front-end e líder técnico ainda não registrada. |
+| Contratos consumidos pelo Front-end | **Parcial.** Existem contratos para autenticação, pacientes, telemetria/histórico e alertas. A atualização do catálogo v1.1 está na PR #86, ainda em Draft; os contratos de dispositivos, dashboard e indicadores não estão implementados. | **Pendente.** Falta revisão conjunta de Backend, Front-end e QA, incluindo as rotas que ainda serão criadas. |
+| API de pacientes (#60) | **Implementada e integrada** pela PR #81: migration 0003, listagem, detalhe, cadastro, atualização, pesquisa, paginação e autorização server-side. | **Validada na PR #81:** Workflow #49 passou e há aprovação independente de QA registrada. A Issue #60 continua aberta; seu aceite administrativo integral ainda não foi registrado. |
+| API de dispositivos e histórico de associação (#61) | **Parcial.** A migration 0004 e a autenticação de dispositivo já fornecem cadastro, credenciais e associação histórica; ainda não existem rotas HTTP para consulta e gerenciamento pelo Front-end. | **Pendente.** Cardinalidade, ciclo de vida, regra de comunicação e permissões do módulo precisam de decisão e validação. |
+| Histórico de telemetria (#62) | **Parcial.** Endpoint existente; filtro opcional `device_id` integrado pela PR #91, junto com paginação, filtros e preservação do contrato. | **CI validado:** Workflow #73 passou no head da PR #91. **QA independente e aceite integral da Issue #62 pendentes**, incluindo confirmação dos demais critérios de cobertura e regressão. |
+| Dashboard operacional (#63) | **Não implementado** como endpoint agregado. | **Pendente.** Indicadores, fórmulas, fontes, tratamento de vazio/falha e escopo de autorização precisam ser aprovados antes da implementação. |
+| Indicadores e relatórios (#64) | **Não implementados** como endpoints de agregação. | **Pendente.** Fórmulas, dimensões, períodos, unidades e limitações precisam ser definidos e aprovados. |
+| Testes unitários e integração MariaDB/HTTP | **Parcial.** Existem testes e workflows das entregas de pacientes, segurança e histórico, incluindo MariaDB e HTTP via socket. | **Validação por entrega:** Workflow #49 (#60) e Workflow #73 (#62) passaram. Ainda não existe validação integral dos módulos #61, #63, #64 e da aplicação Front-end. |
+| Regressão SC-TELEMETRY v1.0 e SC-ALERTS v1.0 | **Parcial.** Os workflows das entregas Backend executam regressões dos fluxos existentes. Os contratos permanecem preservados. | **Pendente como aceite global.** A regressão final integrada do Incremento 4 deverá cobrir todos os módulos e a aplicação consumidora. |
+| QA independente da experiência, contratos, autorização e cálculos | **Parcial por entrega.** A PR #81 recebeu aprovação; a PR #91 ainda aguarda revisão independente; esta PR #79 recebeu `REQUEST_CHANGES`. | **Pendente.** É necessária aprovação final da experiência integrada, dos contratos e dos cálculos depois da implementação correspondente. |
+| Documentação e runbooks | **Parcial.** Esta PR atualiza a minuta e o índice; existem contratos específicos de pacientes, autenticação e telemetria. | **Pendente.** O catálogo consolidado e os runbooks precisam acompanhar os endpoints e as decisões finais de #61, #63 e #64. |
+
+**Estado global:** o Incremento 4 ainda não atende integralmente aos critérios de aceite. Os itens descritos como parciais ou pendentes não devem ser marcados como concluídos por causa da integração isolada de uma PR.
 
 ## 14. Referências
 
