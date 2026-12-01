@@ -38,7 +38,11 @@ final class DeviceApiFakeRepository implements DeviceRepositoryInterface
 
     public function findDevice(string $deviceId): ?array
     {
-        return ['device_id' => $deviceId, 'status' => 'active'];
+        return [
+        'device_id' => $deviceId,
+        'status' => 'active',
+        'assignment' => ['patient_id' => 'pat-qa-01'],
+    ];
     }
 
     public function updateDevice(string $deviceId, array $changes, string $actorId): array
@@ -66,10 +70,17 @@ final class DeviceApiFakeRepository implements DeviceRepositoryInterface
 
 $admin = new class implements DeviceManagementAccessContextInterface {
     public function authenticatedActorId(): ?string { return 'qa-admin-01'; }
+    public function canReadDevicesForPatient(string $patientId): bool { return true; }
     public function canManageDevices(): bool { return true; }
 };
 $viewer = new class implements DeviceManagementAccessContextInterface {
     public function authenticatedActorId(): ?string { return 'qa-viewer-01'; }
+    public function canReadDevicesForPatient(string $patientId): bool { return $patientId === 'pat-qa-01'; }
+    public function canManageDevices(): bool { return false; }
+};
+$outsideViewer = new class implements DeviceManagementAccessContextInterface {
+    public function authenticatedActorId(): ?string { return 'qa-viewer-02'; }
+    public function canReadDevicesForPatient(string $patientId): bool { return false; }
     public function canManageDevices(): bool { return false; }
 };
 $repository = new DeviceApiFakeRepository();
@@ -139,6 +150,19 @@ $viewerApi = new Application(
 );
 $forbidden = $viewerApi->handle(new Request('GET', '/api/v1/devices'));
 deviceApiExpect($forbidden->statusCode() === 403, 'Usuário sem papel administrator não pode gerenciar dispositivos.');
+
+$scopedList = $viewerApi->handle(new Request('GET', '/api/v1/devices?patient_id=pat-qa-01'));
+deviceApiExpect($scopedList->statusCode() === 200, 'Usuário com can_read deve consultar dispositivos do paciente concedido.');
+deviceApiExpect($repository->lastFilters['patient_id'] === 'pat-qa-01', 'Listagem profissional deve ser restringida ao paciente concedido.');
+$scopedDetail = $viewerApi->handle(new Request('GET', '/api/v1/devices/detail?device_id=smartband-qa-01'));
+deviceApiExpect($scopedDetail->statusCode() === 200, 'Usuário com grant deve consultar o detalhe do dispositivo vinculado ao paciente.');
+
+$outsideApi = new Application(
+    deviceManagementAccessContext: $outsideViewer,
+    deviceRepositoryFactory: $factory
+);
+$outsideList = $outsideApi->handle(new Request('GET', '/api/v1/devices?patient_id=pat-outside'));
+deviceApiExpect($outsideList->statusCode() === 403, 'Usuário não pode consultar dispositivo de paciente sem can_read.');
 
 $anonymousApi = new Application();
 $anonymous = $anonymousApi->handle(new Request('GET', '/api/v1/devices'));
