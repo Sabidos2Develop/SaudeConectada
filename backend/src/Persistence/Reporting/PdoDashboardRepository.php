@@ -52,7 +52,7 @@ final class PdoDashboardRepository implements DashboardRepositoryInterface
                 'awaiting_human_review', 'acknowledged', 'under_review', 'confirmed', 'dismissed', 'resolved',
             ], 0);
             $alertPriority = array_fill_keys(['informational', 'review', 'priority'], 0);
-            $pending = 0;
+            $pendingCreatedInPeriod = 0;
             foreach ($alerts->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $status = (string) $row['status'];
                 $priority = (string) $row['priority'];
@@ -64,9 +64,18 @@ final class PdoDashboardRepository implements DashboardRepositoryInterface
                     $alertPriority[$priority] += $count;
                 }
                 if (in_array($status, ['awaiting_human_review', 'acknowledged', 'under_review', 'confirmed'], true)) {
-                    $pending += $count;
+                    $pendingCreatedInPeriod += $count;
                 }
             }
+
+            $pendingCurrentQuery = $pdo->prepare(
+                'SELECT COUNT(*)
+                 FROM alerts
+                 WHERE patient_id IN (' . $scope['sql'] . ')
+                   AND status IN (\'awaiting_human_review\', \'acknowledged\', \'under_review\', \'confirmed\')'
+            );
+            $pendingCurrentQuery->execute($scope['params']);
+            $pendingCurrent = (int) $pendingCurrentQuery->fetchColumn();
 
             $recentAlertsQuery = $pdo->prepare(
                 'SELECT CAST(id AS CHAR) AS alert_id, patient_id, device_id, category,
@@ -196,8 +205,9 @@ final class PdoDashboardRepository implements DashboardRepositoryInterface
                 ],
                 'alerts' => [
                     'created_in_period' => array_sum($alertStatus),
-                    'pending' => $pending,
-                    'by_status' => $alertStatus,
+                    'pending_current' => $pendingCurrent,
+                    'pending_created_in_period' => $pendingCreatedInPeriod,
+                    'by_status_created_in_period' => $alertStatus,
                     'by_priority' => $alertPriority,
                     'recent' => $recentAlerts,
                 ],
@@ -230,8 +240,9 @@ final class PdoDashboardRepository implements DashboardRepositoryInterface
             ],
             'alerts' => [
                 'created_in_period' => 0,
-                'pending' => 0,
-                'by_status' => array_fill_keys(['awaiting_human_review', 'acknowledged', 'under_review', 'confirmed', 'dismissed', 'resolved'], 0),
+                'pending_current' => 0,
+                'pending_created_in_period' => 0,
+                'by_status_created_in_period' => array_fill_keys(['awaiting_human_review', 'acknowledged', 'under_review', 'confirmed', 'dismissed', 'resolved'], 0),
                 'by_priority' => ['informational' => 0, 'review' => 0, 'priority' => 0],
                 'recent' => [],
             ],
