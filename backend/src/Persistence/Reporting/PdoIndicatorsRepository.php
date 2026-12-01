@@ -123,23 +123,25 @@ final class PdoIndicatorsRepository implements IndicatorsRepositoryInterface
                         AS average_resolution_seconds
                  FROM alerts a
                  LEFT JOIN (
-                    SELECT alert_id, MIN(created_at_utc) AS first_ack_at_utc
-                    FROM alert_history
-                    WHERE actor_type = \'user\'
-                      AND new_status = \'acknowledged\'
-                      AND created_at_utc < :ack_cutoff
-                    GROUP BY alert_id
+                    SELECT h.alert_id, MIN(h.created_at_utc) AS first_ack_at_utc
+                    FROM alert_history h
+                    INNER JOIN alerts source_alert ON source_alert.id = h.alert_id
+                    WHERE h.actor_type = \'user\'
+                      AND h.new_status = \'acknowledged\'
+                      AND h.created_at_utc >= source_alert.created_at_utc
+                      AND h.created_at_utc < :ack_cutoff
+                    GROUP BY h.alert_id
                  ) ack ON ack.alert_id = a.id
-                       AND ack.first_ack_at_utc >= a.created_at_utc
                  LEFT JOIN (
-                    SELECT alert_id, MIN(created_at_utc) AS first_resolved_at_utc
-                    FROM alert_history
-                    WHERE actor_type = \'user\'
-                      AND new_status = \'resolved\'
-                      AND created_at_utc < :resolved_cutoff
-                    GROUP BY alert_id
+                    SELECT h.alert_id, MIN(h.created_at_utc) AS first_resolved_at_utc
+                    FROM alert_history h
+                    INNER JOIN alerts source_alert ON source_alert.id = h.alert_id
+                    WHERE h.actor_type = \'user\'
+                      AND h.new_status = \'resolved\'
+                      AND h.created_at_utc >= source_alert.created_at_utc
+                      AND h.created_at_utc < :resolved_cutoff
+                    GROUP BY h.alert_id
                  ) resolved ON resolved.alert_id = a.id
-                       AND resolved.first_resolved_at_utc >= a.created_at_utc
                  WHERE a.patient_id IN (' . $scope['sql'] . ')
                    AND a.created_at_utc >= :from_utc
                    AND a.created_at_utc < :to_utc'
