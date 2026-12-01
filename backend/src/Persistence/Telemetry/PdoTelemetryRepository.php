@@ -212,6 +212,7 @@ final class PdoTelemetryRepository implements IdempotentTelemetryRepositoryInter
         string $fromUtc,
         string $toUtc,
         ?string $metric,
+        ?string $deviceId,
         int $limit,
         int $offset
     ): array {
@@ -240,6 +241,11 @@ final class PdoTelemetryRepository implements IdempotentTelemetryRepositoryInter
             if ($metric !== null) {
                 $where .= ' AND metric = :metric';
                 $parameters[':metric'] = $metric;
+            }
+
+            if ($deviceId !== null) {
+                $where .= ' AND device_id = :device_id';
+                $parameters[':device_id'] = $deviceId;
             }
 
             $countStatement = $pdo->prepare(

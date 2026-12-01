@@ -43,6 +43,7 @@ interface TelemetryRepositoryInterface
         string $fromUtc,
         string $toUtc,
         ?string $metric,
+        ?string $deviceId,
         int $limit,
         int $offset
     ): array;
