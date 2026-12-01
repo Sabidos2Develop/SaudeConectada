@@ -77,7 +77,7 @@ describe('menu "Mais" do cabeçalho', () => {
     simulateLayout(2000)
     renderApp()
     const nav = await screen.findByRole('navigation', { name: 'Navegação principal' })
-    expect(within(nav).getAllByRole('link')).toHaveLength(6)
+    expect(within(nav).getAllByRole('link')).toHaveLength(9)
     expect(within(nav).queryByRole('button', { name: 'Mais' })).not.toBeInTheDocument()
   })
 
@@ -90,20 +90,23 @@ describe('menu "Mais" do cabeçalho', () => {
     const more = within(nav).getByRole('button', { name: 'Mais' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Painel & Indicadores',
-      'Prontuário & 5 Sensores',
-      'Pacientes & Dispositivos',
+      'Painel operacional',
+      'Pacientes',
+      'SmartBands',
     ])
 
     await user.click(more)
     expect(more).toHaveAttribute('aria-expanded', 'true')
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Painel & Indicadores',
-      'Prontuário & 5 Sensores',
-      'Pacientes & Dispositivos',
-      'Triagem Determinística',
-      'Console IoT & Simulador',
-      'Auditoria, RBAC & IA',
+      'Painel operacional',
+      'Pacientes',
+      'SmartBands',
+      'Prontuário',
+      'Alertas',
+      'Indicadores',
+      'Relatórios IA',
+      'Regras',
+      'Auditoria',
     ])
   })
 
@@ -114,7 +117,7 @@ describe('menu "Mais" do cabeçalho', () => {
     const nav = await screen.findByRole('navigation', { name: 'Navegação principal' })
 
     await user.click(within(nav).getByRole('button', { name: 'Mais' }))
-    await user.click(within(nav).getByRole('link', { name: 'Console IoT & Simulador' }))
+    await user.click(within(nav).getByRole('link', { name: 'Relatórios IA' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Console IoT e simulador' })).toBeInTheDocument()
     const more = within(nav).getByRole('button', { name: 'Mais' })
@@ -155,6 +158,6 @@ describe('menu "Mais" do cabeçalho', () => {
 
     expect(within(nav).queryAllByRole('link')).toHaveLength(0)
     await user.click(within(nav).getByRole('button', { name: 'Mais' }))
-    expect(within(nav).getAllByRole('link')).toHaveLength(6)
+    expect(within(nav).getAllByRole('link')).toHaveLength(9)
   })
 })
