@@ -20,7 +20,7 @@ Este documento complementa os contratos de autenticação, pacientes, telemetria
 
 ### GET `/api/v1/devices`
 
-Lista dispositivos com paginação. Somente `administrator`.
+Lista dispositivos com paginação. `administrator` pode consultar o inventário completo. `health_professional` e `viewer` devem informar `patient_id` e possuir concessão ativa `can_read` para esse paciente; a consulta fica automaticamente restrita a ele. Sem `patient_id` ou sem grant, retorna 403. A rota é somente leitura para perfis não administrativos.
 
 Parâmetros opcionais: `search` (device_id ou display_name, até 255 caracteres), `status` (`active` ou `inactive`), `patient_id` (associação ativa), `page` (padrão 1), `per_page` (padrão 20, máximo 100).
 
@@ -61,11 +61,11 @@ O campo `last_authenticated_at` vem de autenticação válida do dispositivo; `l
 
 ### GET `/api/v1/devices/detail?device_id=...`
 
-Retorna o mesmo objeto de dispositivo e associação ativa. Um identificador inexistente retorna 404.
+Retorna o mesmo objeto de dispositivo e associação ativa. `administrator` pode consultar qualquer dispositivo; os demais perfis só recebem 200 se a associação atual estiver dentro de um paciente com concessão `can_read`. Dispositivo sem associação ou fora do escopo responde 404 para não revelar a existência do cadastro.
 
 ### PUT `/api/v1/devices`
 
-Atualiza somente metadados administrativos. Corpo:
+Atualiza somente metadados administrativos. **Somente `administrator`**. Corpo:
 
 ```json
 {
@@ -80,7 +80,7 @@ Campos editáveis: `display_name` (1–255 caracteres Unicode), `status` (`activ
 
 ### POST `/api/v1/devices/assignments`
 
-Cria uma associação ou reassocia explicitamente. Corpo:
+Cria uma associação ou reassocia explicitamente. **Somente `administrator`**. Corpo:
 
 ```json
 {
@@ -98,7 +98,7 @@ A regra de Produto é 1:1 para associações ativas: no máximo uma SmartBand po
 
 ### POST `/api/v1/devices/assignments/end`
 
-Encerra a associação ativa, preservando a linha histórica. Corpo:
+Encerra a associação ativa, preservando a linha histórica. **Somente `administrator`**. Corpo:
 
 ```json
 {
