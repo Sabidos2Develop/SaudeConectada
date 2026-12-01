@@ -55,6 +55,11 @@ final class Request
             }
         }
 
+        // Some SAPIs expose cookies only through HTTP_COOKIE.
+        if (isset($_SERVER['HTTP_COOKIE']) && is_string($_SERVER['HTTP_COOKIE'])) {
+            $headers['Cookie'] = $_SERVER['HTTP_COOKIE'];
+        }
+
         // CONTENT_TYPE may be absent from getallheaders() in some SAPIs.
         if (isset($_SERVER['CONTENT_TYPE']) && is_string($_SERVER['CONTENT_TYPE'])) {
             $headers['Content-Type'] = $_SERVER['CONTENT_TYPE'];
