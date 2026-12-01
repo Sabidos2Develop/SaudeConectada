@@ -102,17 +102,15 @@ final class IndicatorsController
                 $metric,
                 $priority
             );
-            return Response::json([
-                'data' => [
-                    'period' => [
-                        'from_utc' => UtcDateRange::iso($from),
-                        'to_utc' => UtcDateRange::iso($to),
-                        'interval' => '[from, to)',
-                        'bucket' => $bucket,
-                    ],
-                    ...$result,
+            $data = array_merge([
+                'period' => [
+                    'from_utc' => UtcDateRange::iso($from),
+                    'to_utc' => UtcDateRange::iso($to),
+                    'interval' => '[from, to)',
+                    'bucket' => $bucket,
                 ],
-            ], 200, ['Cache-Control' => 'no-store']);
+            ], $result);
+            return Response::json(['data' => $data], 200, ['Cache-Control' => 'no-store']);
         } catch (ReportingPersistenceException $exception) {
             error_log('[Saude Conectada API] Indicators query failed (' . $exception::class . ').');
             return Response::json(['error' => ['code' => 'reporting_unavailable', 'message' => 'Não foi possível calcular os indicadores.']], 503);
