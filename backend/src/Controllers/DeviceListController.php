@@ -134,7 +134,7 @@ final class DeviceListController
     }
     private function forbidden(): Response
     {
-        return Response::json(['error' => ['code' => 'device_management_forbidden', 'message' => 'Somente administradores podem gerenciar dispositivos.']], 403);
+        return Response::json(['error' => ['code' => 'device_access_forbidden', 'message' => 'A consulta exige papel administrator ou concessão can_read para o patient_id informado.']], 403);
     }
     private function failed(): Response
     {
