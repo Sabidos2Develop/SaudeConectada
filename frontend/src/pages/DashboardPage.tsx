@@ -1,149 +1,156 @@
-import { ArrowUpRight } from 'lucide-react'
+import { Activity, AlertTriangle, Cpu, RefreshCw, Users, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { Badge, type BadgeVariant } from '../components/ui/badge'
-import { followUpQueue, indicators, type Indicator, type QueueStatus, type Tone } from '../data/dashboardDemo'
+import { getDashboardSummary, type DashboardSummary } from '../api/incremento4'
+import { EmptyState, ErrorState, LoadingState, formatDateTime, formatNumber } from '../components/ApiStates'
+import { PageHeader } from '../components/PageHeader'
+import { Button } from '../components/ui/button'
+import { ApiError } from '../lib/http'
 
-// Valores e barras usam os tokens de métrica, menos saturados que as cores de marca e de status.
-const toneText: Record<Tone, string> = {
-  emerald: 'text-metric-emerald',
-  cyan: 'text-metric-cyan',
-  danger: 'text-metric-rose',
-  warning: 'text-metric-amber',
-  indigo: 'text-metric-indigo',
-}
-
-const toneBar: Record<Tone, string> = {
-  emerald: 'bg-metric-emerald',
-  cyan: 'bg-metric-cyan',
-  danger: 'bg-metric-rose',
-  warning: 'bg-metric-amber',
-  indigo: 'bg-metric-indigo',
-}
-
-const statusBadge: Record<QueueStatus, { label: string; variant: BadgeVariant }> = {
-  urgency: { label: 'URGÊNCIA OPERACIONAL', variant: 'danger' },
-  alert: { label: 'ALERTA DETERMINÍSTICO', variant: 'danger' },
-  'ai-summary': { label: 'RESUMO IA DISPONÍVEL', variant: 'ai' },
-  stable: { label: 'ESTÁVEL', variant: 'brand' },
-}
-
-function IndicatorCard({ indicator }: { indicator: Indicator }) {
-  const { title, value, unit, tone, progress, highlight, caption, details, detailPath } = indicator
-
+function SummaryCard({ title, value, note, icon: Icon }: { title: string; value: number; note: string; icon: LucideIcon }) {
   return (
-    <article className="sc-card-gradient flex flex-col gap-3.5 rounded-2xl border border-sc-border p-4">
-      <header className="flex items-center justify-between gap-2">
-        <h2 className="rounded-full border border-sc-border bg-sc-elevated px-3 py-[5px] text-sm font-medium">{title}</h2>
-        <Link
-          to={detailPath}
-          aria-label={`Abrir detalhe de ${title}`}
-          className="grid size-8 shrink-0 place-items-center rounded-full border border-sc-border bg-sc-elevated text-sc-icon transition-colors hover:bg-sc-hover hover:text-sc-primary"
-        >
-          <ArrowUpRight size={12} aria-hidden="true" />
-        </Link>
-      </header>
-
-      <p className="flex items-baseline gap-1.5">
-        <span className={`font-numeric text-4xl font-bold ${toneText[tone]}`}>{value}</span>
-        <span className="text-md text-sc-muted">{unit}</span>
-      </p>
-
-      <div className="flex flex-col gap-2">
-        <div
-          role="progressbar"
-          aria-label={`${title}: ${highlight} ${caption}`}
-          aria-valuenow={progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="h-1.5 overflow-hidden rounded-full bg-sc-hover"
-        >
-          <div className={`h-full rounded-full ${toneBar[tone]}`} style={{ width: `${progress}%` }} />
-        </div>
-        <p className="text-sm text-sc-secondary">
-          <strong className="font-numeric font-bold text-sc-primary">{highlight}</strong> {caption}
-        </p>
+    <article className="sc-card-gradient rounded-2xl border border-sc-border p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-sc-secondary">{title}</h2>
+        <Icon size={18} className="text-sc-cyan" aria-hidden="true" />
       </div>
-
-      <hr className="border-sc-border" />
-
-      <dl className="flex flex-col gap-2 text-sm">
-        {details.map((detail) => (
-          <div key={detail.label} className="flex items-center justify-between gap-2">
-            <dt className="text-sc-secondary">{detail.label}</dt>
-            <dd className="font-numeric font-semibold">{detail.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="mt-3 font-numeric text-3xl font-bold">{formatNumber(value)}</p>
+      <p className="mt-1 text-xs leading-relaxed text-sc-muted">{note}</p>
     </article>
   )
 }
 
-// Larguras das colunas no Figma; a do sensor de queda absorve o espaço que sobra.
-const queueColumns = 'grid grid-cols-[150px_170px_120px_110px_150px_110px_minmax(150px,1fr)_200px] items-center gap-3 px-4'
-const queueHeadings = ['PACIENTE', 'DISPOSITIVO', 'FC (BPM)', 'SpO₂ (%)', 'PRESSÃO (mmHg)', 'TEMP (°C)', 'SENSOR DE QUEDA']
+function MetricCount({ label, value }: { label: string; value: number }) {
+  return <div className="flex items-center justify-between gap-3 border-b border-sc-border-subtle py-2 last:border-0">
+    <span className="text-sm text-sc-secondary">{label}</span>
+    <strong className="font-numeric text-sm">{formatNumber(value)}</strong>
+  </div>
+}
 
 export function DashboardPage() {
+  const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const response = await getDashboardSummary()
+      setSummary(response.data)
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Verifique se a API PHP está em execução.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
   return (
     <>
-      {/* Abertura da página: sem cartão, direto sobre o fundo. */}
-      <section className="px-1 pb-4 pt-3">
-        <div className="max-w-4xl">
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-status-info">Painel regional · Região Centro</p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight">Acompanhamento preventivo</h1>
-          <p className="mt-3 text-base text-sc-secondary">
-            Medições realizadas fora do ambiente clínico, centralizadas para apoiar a equipe de saúde. Os números são derivados das
-            medições armazenadas e a decisão final permanece humana.
-          </p>
-        </div>
-      </section>
+      <PageHeader title="Acompanhamento preventivo" description="Resumo operacional calculado pela API para os pacientes aos quais sua conta possui concessão explícita de leitura.">
+        <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading}>
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Atualizar
+        </Button>
+      </PageHeader>
 
-      <section aria-label="Indicadores da unidade" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 wide:grid-cols-5">
-        {indicators.map((indicator) => (
-          <IndicatorCard key={indicator.title} indicator={indicator} />
-        ))}
-      </section>
+      {loading && !summary ? <LoadingState label="Consultando o resumo operacional…" /> : null}
+      {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
 
-      <section className="rounded-2xl border border-sc-border bg-sc-surface p-[22px]">
-        <h2 id="fila-acompanhamento" className="text-lg font-bold">
-          Fila de acompanhamento
-        </h2>
-
-        <div className="mt-3.5 overflow-x-auto">
-          <div role="table" aria-labelledby="fila-acompanhamento" className="flex min-w-[1220px] flex-col gap-3.5 font-numeric text-sm font-medium">
-            <div role="row" className={`${queueColumns} text-xs font-bold text-sc-muted`}>
-              {queueHeadings.map((heading) => (
-                <span key={heading} role="columnheader">
-                  {heading}
-                </span>
-              ))}
-              <span role="columnheader" className="text-right">
-                STATUS
-              </span>
-            </div>
-
-            {followUpQueue.map((row) => (
-              <div key={row.patientId} role="row" className={`${queueColumns} min-h-[52px] rounded-[10px] border border-sc-border bg-sc-elevated py-3`}>
-                <span role="cell" className="font-bold">
-                  {row.patientId}
-                </span>
-                <span role="cell">{row.device}</span>
-                <span role="cell">{row.heartRate}</span>
-                <span role="cell">{row.spo2}</span>
-                <span role="cell">{row.bloodPressure}</span>
-                <span role="cell">{row.temperature}</span>
-                <span role="cell" className={row.fallDetected ? 'text-status-danger' : ''}>
-                  {row.fallDetected ? 'Queda detectada' : 'Sem queda'}
-                </span>
-                <span role="cell" className="flex justify-end">
-                  <Badge variant={statusBadge[row.status].variant}>{statusBadge[row.status].label}</Badge>
-                </span>
-              </div>
-            ))}
+      {summary && !loading ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <SummaryCard title="Perfis cadastrados no escopo" value={summary.patients.registered_profiles} note={summary.patients.active + ' ativos · ' + summary.patients.inactive + ' inativos'} icon={Users} />
+            <SummaryCard title="SmartBands associadas" value={summary.devices.currently_assigned} note={summary.devices.communication_state.updated + ' com recepção atualizada · ' + summary.devices.communication_state.no_update + ' sem atualização'} icon={Cpu} />
+            <SummaryCard title="Alertas pendentes agora" value={summary.alerts.pending_current} note={summary.alerts.pending_created_in_period + ' foram criados no período consultado'} icon={AlertTriangle} />
+            <SummaryCard title="Telemetrias recebidas" value={summary.telemetry.received_in_period} note="Recebimento no intervalo, agrupado pela API" icon={Activity} />
           </div>
-        </div>
-      </section>
 
-      <p className="px-1 text-xs text-sc-muted">Dados demonstrativos: os valores desta página são fictícios até a integração com a API do painel.</p>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
+              <h2 className="font-semibold">Comunicação das associações</h2>
+              <p className="mt-1 text-xs text-sc-muted">Estado derivado da última telemetria recebida após o início do vínculo atual.</p>
+              <div className="mt-3">
+                <MetricCount label="Atualizada" value={summary.devices.communication_state.updated} />
+                <MetricCount label="Sem atualização no intervalo configurado" value={summary.devices.communication_state.no_update} />
+                <MetricCount label="Aguardando primeira leitura" value={summary.devices.communication_state.awaiting_first_reading} />
+              </div>
+              <p className="mt-3 rounded-lg bg-sc-elevated p-3 text-xs leading-relaxed text-sc-muted">{summary.devices.communication_state_note}</p>
+              <Link to="/dispositivos" className="mt-3 inline-flex text-sm font-semibold text-sc-cyan hover:underline">Consultar dispositivos</Link>
+            </section>
+
+            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
+              <h2 className="font-semibold">Telemetria por métrica</h2>
+              <div className="mt-3">
+                {Object.entries(summary.telemetry.by_metric).map(([metric, count]) => (
+                  <MetricCount key={metric} label={metricLabel(metric)} value={count} />
+                ))}
+              </div>
+              <Link to="/indicadores" className="mt-3 inline-flex text-sm font-semibold text-sc-cyan hover:underline">Ver indicadores por período</Link>
+            </section>
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">Alertas recentes</h2>
+                <Link to="/triagem" className="text-sm font-semibold text-sc-cyan hover:underline">Abrir central de alertas</Link>
+              </div>
+              {summary.alerts.recent.length === 0 ? <div className="mt-3"><EmptyState title="Nenhum alerta criado no período." /></div> : (
+                <ul className="mt-3 divide-y divide-sc-border-subtle">
+                  {summary.alerts.recent.map((alert) => (
+                    <li key={alert.alert_id} className="py-3 first:pt-0">
+                      <Link to={'/triagem?patient_id=' + encodeURIComponent(alert.patient_id)} className="font-mono text-xs text-sc-cyan hover:underline">{alert.patient_id}</Link>
+                      <p className="mt-1 text-sm">{alert.summary}</p>
+                      <p className="mt-1 text-xs text-sc-muted">{alert.priority} · {alert.status} · {formatDateTime(alert.created_at_utc)}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">Últimas medições recebidas</h2>
+                <Link to="/pacientes" className="text-sm font-semibold text-sc-cyan hover:underline">Consultar pacientes</Link>
+              </div>
+              {summary.telemetry.recent.length === 0 ? <div className="mt-3"><EmptyState title="Nenhuma medição recebida no intervalo." /></div> : (
+                <ul className="mt-3 divide-y divide-sc-border-subtle">
+                  {summary.telemetry.recent.map((record) => (
+                    <li key={record.record_id} className="py-3 first:pt-0">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <Link to={'/prontuario?patient_id=' + encodeURIComponent(record.patient_id)} className="font-mono text-xs text-sc-cyan hover:underline">{record.patient_id}</Link>
+                        <strong className="font-numeric text-sm">{formatTelemetry(record.metric, record.value, record.unit)}</strong>
+                      </div>
+                      <p className="mt-1 text-xs text-sc-muted">{record.device_id} · recebida {formatDateTime(record.received_at_utc)}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <p className="text-xs text-sc-muted">Período: {formatDateTime(summary.period.from_utc)} até {formatDateTime(summary.period.to_utc)} (fim exclusivo). Calculado em {formatDateTime(summary.computed_at_utc)}.</p>
+        </>
+      ) : null}
     </>
   )
+}
+
+function metricLabel(metric: string) {
+  const labels: Record<string, string> = {
+    spo2: 'SpO₂', heart_rate: 'Frequência cardíaca', temperature: 'Temperatura',
+    blood_pressure: 'Pressão arterial', fall_sensor: 'Sensor de queda', panic_button: 'Botão de pânico',
+  }
+  return labels[metric] ?? metric
+}
+
+function formatTelemetry(metric: string, value: unknown, unit: string | null) {
+  if (metric === 'blood_pressure' && typeof value === 'object' && value !== null && 'systolic' in value && 'diastolic' in value) {
+    const pressure = value as { systolic: number; diastolic: number }
+    return pressure.systolic + '/' + pressure.diastolic + ' mmHg'
+  }
+  if (typeof value === 'boolean') return value ? 'Acionado' : 'Não acionado'
+  return String(value) + (unit ? ' ' + unit : '')
 }
