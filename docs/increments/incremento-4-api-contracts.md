@@ -1,9 +1,9 @@
 # Contratos de integração Backend — Incremento 4
 
 - Issue: #59 — Inventário de APIs existentes e contratos de integração.
-- Versão: 1.0 — inventário estático da implementação na main após handoff do Incremento 3.
-- Estado: documentação técnica; precisa de revisão do Front-end e QA antes de aceite como contrato compartilhado.
-- Segurança: ambiente local/controlado e dados sintéticos enquanto a Issue #25 estiver aberta.
+- Versão: 1.1 — reconciliação das rotas existentes e dos contratos de dispositivos/dashboard/indicadores do Incremento 4.
+- Estado: contratos implementados nesta entrega Backend; revisão independente de QA e Front-end ainda necessária antes do aceite compartilhado.
+- Segurança: execução exclusivamente local, em loopback, com dados sintéticos. Issue #25 encerrada para esse escopo.
 
 ## 1. Regras de integração
 
@@ -55,7 +55,7 @@ Métricas: `spo2`, `heart_rate`, `temperature`, `blood_pressure`, `fall_sensor`,
 
 Erros implementados/documentados: 400 JSON/raiz inválida; 403 bloqueio CORS; 404 rota; 405 método; 415 Content-Type; 422 validação SC-TELEMETRY; 503 banco indisponível; 500 falha de persistência/interna.
 
-**Limitação:** não existe autenticação do dispositivo nem comprovação de propriedade do `device_id`. Uso apenas local/controlado até Issue #25.
+**Autenticação:** exige `Authorization: Bearer <device-token>` e `Idempotency-Key`; o token é independente da sessão do usuário e o Backend verifica dispositivo ativo e vínculo ativo correspondente. Os controles estão integrados pelas PRs #85 e #88.
 
 ### GET /api/v1/telemetry — histórico
 Parâmetros aceitos:
@@ -90,7 +90,7 @@ Resposta:
 
 Conjunto vazio retorna HTTP 200, `data: []`, `total: 0`, `total_pages: 0`. Parâmetros inválidos/ausentes/desconhecidos/repetidos retornam 400 `invalid_query_parameters`; banco indisponível 503; falha de consulta 500.
 
-**Lacunas:** `device_id` ainda não é filtro aceito. A rota não autentica nem aplica autorização por paciente; Issue #25. Paginação é estável em conjunto estático, mas inserções concorrentes entre páginas podem deslocar registros.
+**Estado atual:** filtro opcional `device_id` integrado pela PR #91. A rota exige sessão de usuário e grant explícito `can_read` para o paciente. Paginação usa offset e pode deslocar registros com inserções concorrentes entre páginas; o cliente deve manter janela/filtros estáveis durante a navegação.
 
 ### GET /api/v1/alerts — SC-ALERTS v1.0
 Requer `patient_id`, `from`, `to`; opcionais `status`, `priority`, `page`, `per_page`. Intervalo usa `created_at_utc >= from` e `created_at_utc < to`, UTC, máximo 90 dias. Requer ator autenticado e acesso server-side ao paciente pelo `AlertAccessContextInterface`. Resposta HTTP 200 com `data` e `pagination`.
@@ -124,7 +124,7 @@ Prioridades são classificações operacionais, não gravidade clínica ou diagn
 
 A fixture `tests/fixtures/authorized-demo-api.php` e o ator `demo-reviewer-01` são exclusivos da demonstração sintética local, limitados ao loopback. Não são autenticação real e não devem ser reutilizados na aplicação.
 
-A Issue #25 é dependência transversal: estratégia de autenticação de usuários, autorização por perfil/paciente, credenciais de dispositivos, ciclo de vida, HTTPS, rate limiting, timeouts, idempotência/retentativas, logs seguros e testes. Não criar mecanismo paralelo. CSRF depende da estratégia de sessão/autenticação escolhida; não presumir cookie ou token antes dessa decisão.
+A Issue #25 implementou sessão stateful, CSRF, credenciais de dispositivo, grants por paciente, rate limiting, idempotência, limites e auditoria, e foi encerrada para execução local. Reutilizar esses mecanismos; não criar autenticação paralela. Para futuras exposições externas, será necessária nova validação de TLS/proxy/secrets e aprovação do QA.
 
 ## 4. Lacunas e issues
 
@@ -192,3 +192,40 @@ O Documento de Visão cita pessoas acompanhadas, medições recebidas, alertas p
 
 ## 9. Limitações
 Inventário produzido por inspeção estática dos arquivos e contratos da `main`. Não representa execução manual de endpoints nem aprovação independente do Front-end/QA. Não declarar testes de implementação executados com base neste documento.
+
+
+## 10. Contratos de dispositivos, dashboard e indicadores — Issues #61, #63 e #64
+
+A implementação Backend das rotas está na branch/PR desta entrega e utiliza migration evolutiva 0006, sem duplicar entidades existentes.
+
+### Dispositivos (#61)
+- `GET /api/v1/devices`, `GET /api/v1/devices/detail?device_id=...`, `PUT /api/v1/devices`.
+- `POST /api/v1/devices/assignments`, `POST /api/v1/devices/assignments/end`.
+- Gerenciamento é administrativo: somente papel `administrator`.
+- Relação ativa 1:1 paciente–SmartBand. Reassociação encerra os vínculos conflitantes e cria nova linha; histórico permanece imutável.
+- Intervalo de comunicação 5/10/30 segundos; estado deriva de `received_at_utc` apenas após `started_at_utc` do vínculo atual. O estado não prova conectividade física.
+
+### Dashboard (#63)
+- `GET /api/v1/dashboard/summary`, período opcional `from`+`to`, padrão últimos sete dias, máximo 90 dias.
+- Agrega pacientes/perfis, associações e estado de recepção, alertas e telemetria somente dentro dos grants explícitos `can_read`.
+- Separa `pending_current` (fila aberta no momento) de `pending_created_in_period` (alertas da coorte temporal ainda ativos).
+
+### Indicadores (#64)
+- `GET /api/v1/indicators?from=...&to=...&bucket=day|week&metric=...&priority=...`.
+- Séries de telemetria usam `measured_at_utc`; ingestão no dashboard usa `received_at_utc`; alertas por bucket usam `created_at_utc` e estado atual, explicitado como `current_status`.
+- Tempo até reconhecimento = criação do alerta até primeira transição humana `acknowledged`; tempo até resolução = criação até primeira transição humana `resolved`. `dismissed` não conta como resolução. Média é `null` sem amostras.
+- Não calcular acompanhamento concluído sem entidade/evento próprio; não gerar indicadores regionais/populacionais nem médias clínicas.
+
+Contrato detalhado, exemplos, respostas e códigos HTTP: [API do Incremento 4 — dispositivos, dashboard e indicadores v1](../api/incremento-4-devices-dashboard-indicators-v1.md).
+
+## 11. Estado de conclusão das Issues #60–#64
+
+| Issue | Entrega Backend | Evidência de implementação/validação |
+|---|---|---|
+| #60 | Cadastro mínimo, pesquisa, paginação, detalhe e CRUD de pacientes | PR #81 integrada; aprovação QA e Workflow #49 |
+| #61 | Inventário/consulta/atualização, associação, reassociação, encerramento e comunicação derivada | Migration 0006, controllers/repository e integração MariaDB nesta entrega |
+| #62 | Histórico com filtros, incluindo `device_id`, seis métricas, limites e paginação | PR #91 integrada; Workflow #73 passou; a avaliação de QA registrada foi COMMENT, a nova revisão consolidada deve confirmar o aceite |
+| #63 | Resumo agregado do dashboard com scope antes da agregação | Repository/endpoint e testes nesta entrega |
+| #64 | Séries por dia/semana, filtros e tempos de reconhecimento/resolução | Repository/endpoint e testes nesta entrega |
+
+A marcação administrativa de conclusão das Issues depende de QA independente aprovado para o estado integrado. Esta tabela não substitui os registros de QA.
