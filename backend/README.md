@@ -190,3 +190,10 @@ Novos perfis começam como \`active\`; os únicos estados são \`active\` e \`in
 O contexto padrão \`AnonymousPatientAccessContext\` nega acesso anônimo. A aplicação deve injetar contexto autenticado e escopo server-side por paciente após a conclusão da Issue #25. A implementação local e seus testes usam apenas dados sintéticos; não reutilize fixtures de demonstração como autenticação do produto.
 
 A migration 0003 cria \`patients\` sem FKs para \`telemetry_records\` ou \`alerts\`. IDs históricos continuam consultáveis mesmo sem perfil. Execute \`php backend/bin/migrate.php up\` para aplicar; o rollback 0003 remove somente \`patients\`. Consulte [contrato HTTP de pacientes](../docs/api/patient-http-api-v1.md).
+
+
+## Segurança transversal — Issue #25 (fundação em implementação)
+
+A migration 0004 adiciona a base persistente de usuários, sessões, concessões por paciente, dispositivos, credenciais, associações, idempotência e auditoria. Tokens de sessão e de dispositivo devem ser armazenados somente como hash SHA-256 binário; o segredo bruto não é gravado no banco.
+
+Esta entrega de schema não habilita autenticação nem altera o comportamento deny-by-default atual. As rotas continuam restritas ao ambiente local/controlado até a integração das camadas de autenticação e autorização, proteções operacionais, testes independentes e aprovação final da Issue #25.
