@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use SaudeConectada\\Backend\\Application;
-use SaudeConectada\\Backend\\Database\\PdoConnectionFactory;
-use SaudeConectada\\Backend\\Http\\Request;
-use SaudeConectada\\Backend\\Persistence\\Telemetry\\PdoTelemetryRepository;
+use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Database\PdoConnectionFactory;
+use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Persistence\Telemetry\PdoTelemetryRepository;
 
 require dirname(__DIR__, 2) . '/backend/vendor/autoload.php';
 
@@ -114,7 +114,7 @@ try {
         'Timestamp medido deve ser serializado em UTC com seis casas.'
     );
     expectHistoryIntegration(
-        $firstBody['data'][1]['received_at'] === $nowUtc->format('Y-m-d\\TH:i:s.u\\Z'),
+        $firstBody['data'][1]['received_at'] === $nowUtc->format('Y-m-d\TH:i:s.u\Z'),
         'Timestamp de recebimento deve ser recuperado separadamente.'
     );
 
@@ -223,7 +223,7 @@ try {
         'Histórico vazio deve apresentar data e paginação vazias.'
     );
 
-    echo "OK: HTTP GET -> Application -> PDO -> MariaDB; filtros, paginação, BIGINT, tipos JSON, intervalo e SQL parametrizado validados.\\n";
+    echo "OK: HTTP GET -> Application -> PDO -> MariaDB; filtros, paginação, BIGINT, tipos JSON, intervalo e SQL parametrizado validados.\n";
 } finally {
     $cleanup = $pdo->prepare(
         'DELETE FROM telemetry_records
