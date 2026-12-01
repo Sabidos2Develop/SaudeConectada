@@ -117,10 +117,10 @@ final class PdoIndicatorsRepository implements IndicatorsRepositoryInterface
                 'SELECT
                     COUNT(ack.first_ack_at_utc) AS acknowledgement_samples,
                     AVG(TIMESTAMPDIFF(MICROSECOND, a.created_at_utc, ack.first_ack_at_utc)) / 1000000.0
-                        AS average_acknowledgement_microseconds,
+                        AS average_acknowledgement_seconds,
                     COUNT(resolved.first_resolved_at_utc) AS resolution_samples,
                     AVG(TIMESTAMPDIFF(MICROSECOND, a.created_at_utc, resolved.first_resolved_at_utc)) / 1000000.0
-                        AS average_resolution_microseconds
+                        AS average_resolution_seconds
                  FROM alerts a
                  LEFT JOIN (
                     SELECT alert_id, MIN(created_at_utc) AS first_ack_at_utc
@@ -149,8 +149,8 @@ final class PdoIndicatorsRepository implements IndicatorsRepositoryInterface
             $timingsQuery->execute($timingParameters);
             $timing = $timingsQuery->fetch(PDO::FETCH_ASSOC) ?: [];
 
-            $ackMicros = $timing['average_acknowledgement_microseconds'] ?? null;
-            $resolvedMicros = $timing['average_resolution_microseconds'] ?? null;
+            $ackSeconds = $timing['average_acknowledgement_seconds'] ?? null;
+            $resolvedSeconds = $timing['average_resolution_seconds'] ?? null;
 
             return [
                 'telemetry_by_period' => $telemetry,
@@ -160,12 +160,12 @@ final class PdoIndicatorsRepository implements IndicatorsRepositoryInterface
                     'time_to_acknowledgement' => [
                         'definition' => 'Tempo entre alerts.created_at_utc e a primeira transição humana para acknowledged.',
                         'sample_count' => (int) ($timing['acknowledgement_samples'] ?? 0),
-                        'average_seconds' => $ackMicros === null ? null : round((float) $ackMicros, 3),
+                        'average_seconds' => $ackSeconds === null ? null : round((float) $ackSeconds, 3),
                     ],
                     'time_to_resolution' => [
                         'definition' => 'Tempo entre alerts.created_at_utc e a primeira transição humana para resolved; dismissed não conta como resolvido.',
                         'sample_count' => (int) ($timing['resolution_samples'] ?? 0),
-                        'average_seconds' => $resolvedMicros === null ? null : round((float) $resolvedMicros, 3),
+                        'average_seconds' => $resolvedSeconds === null ? null : round((float) $resolvedSeconds, 3),
                     ],
                 ],
             ];
