@@ -24,12 +24,15 @@ final class DeviceAssignmentEndController
     public function __invoke(Request $request): Response
     {
         try {
-            $body = json_decode($request->body(), true, 16, JSON_THROW_ON_ERROR);
+            $body = json_decode($request->body(), false, 16, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return $this->invalid();
         }
-        if (!is_array($body) || array_is_list($body)
-            || array_keys($body) !== ['device_id']
+        if (!is_object($body)) {
+            return $this->invalid();
+        }
+        $body = (array) $body;
+        if (array_keys($body) !== ['device_id']
             || !is_string($body['device_id'] ?? null)
             || trim($body['device_id']) === ''
             || preg_match('/\A.{1,128}\z/us', $body['device_id']) !== 1) {
