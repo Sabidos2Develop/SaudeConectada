@@ -45,11 +45,10 @@ $tests = 0;
 $fixtureAlertId = null;
 
 try {
-    if ($fixtureAlertId !== null) {
-        $pdo->prepare('DELETE FROM alert_history WHERE alert_id = :id')->execute(['id' => $fixtureAlertId]);
-        $pdo->prepare('DELETE FROM alert_evidence WHERE alert_id = :id')->execute(['id' => $fixtureAlertId]);
-        $pdo->prepare('DELETE FROM alerts WHERE id = :id')->execute(['id' => $fixtureAlertId]);
-    }
+    // Remove only previous synthetic artifacts from this test namespace.
+    $pdo->exec("DELETE FROM alert_history WHERE alert_id IN (SELECT id FROM alerts WHERE patient_id = 'qa-auth-patient')");
+    $pdo->exec("DELETE FROM alert_evidence WHERE alert_id IN (SELECT id FROM alerts WHERE patient_id = 'qa-auth-patient')");
+    $pdo->exec("DELETE FROM alerts WHERE patient_id = 'qa-auth-patient'");
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
     $cleanupAudit = $pdo->prepare("DELETE FROM security_audit_events WHERE actor_id IN ({$placeholders}) OR target_id IN ({$placeholders})");
     $cleanupAudit->execute(array_merge($testUserIds, $testUserIds));
@@ -113,6 +112,13 @@ try {
         'user_id' => 'qa-auth-viewer',
         'patient_id' => 'qa-auth-patient',
         'can_read' => 1,
+        'can_review' => 0,
+        'grantor' => 'qa-auth-admin',
+    ]);
+    $grant->execute([
+        'user_id' => 'qa-auth-admin',
+        'patient_id' => 'qa-auth-managed-only',
+        'can_read' => 0,
         'can_review' => 0,
         'grantor' => 'qa-auth-admin',
     ]);
@@ -196,6 +202,13 @@ try {
         ['Cookie' => $adminLogin['cookie']]
     ));
     authDbExpect($adminNoGrant->statusCode() === 403, 'Administrador sem concessão não pode acessar dados clínicos.');
+    $adminManageOnly = $app->handle(new Request(
+        'GET',
+        '/api/v1/alerts?patient_id=qa-auth-managed-only&from=2026-11-01T00%3A00%3A00Z&to=2026-12-02T00%3A00%3A00Z',
+        '',
+        ['Cookie' => $adminLogin['cookie']]
+    ));
+    authDbExpect($adminManageOnly->statusCode() === 403, 'Permissão de gerenciamento de cadastro não pode conceder leitura clínica ao administrador.');
     $tests++;
 
     $professionalLogin = authLogin($app, 'qa-professional@example.test', $password);
@@ -216,14 +229,26 @@ try {
     ));
     authDbExpect($professionalCrossPatient->statusCode() === 403, 'Profissional não pode consultar paciente sem concessão.');
 
+    $reviewBody = json_encode([
+        'alert_id' => $fixtureAlertId,
+        'target_status' => 'acknowledged',
+        'justification' => 'Revisão realizada pelo profissional autenticado em teste sintético.',
+    ], JSON_THROW_ON_ERROR);
+    $professionalReviewWithoutCsrf = $app->handle(new Request(
+        'POST',
+        '/api/v1/alerts/review',
+        $reviewBody,
+        [
+            'Cookie' => $professionalLogin['cookie'],
+            'Content-Type' => 'application/json',
+        ]
+    ));
+    authDbExpect($professionalReviewWithoutCsrf->statusCode() === 403, 'Mutação autenticada sem CSRF deve ser recusada pelo middleware.');
+
     $professionalReview = $app->handle(new Request(
         'POST',
         '/api/v1/alerts/review',
-        json_encode([
-            'alert_id' => $fixtureAlertId,
-            'target_status' => 'acknowledged',
-            'justification' => 'Revisão realizada pelo profissional autenticado em teste sintético.',
-        ], JSON_THROW_ON_ERROR),
+        $reviewBody,
         [
             'Cookie' => $professionalLogin['cookie'],
             'Content-Type' => 'application/json',
@@ -292,6 +317,11 @@ try {
 
     echo 'OK: ' . $tests . " grupos de integração MariaDB para login, sessão, CSRF, revogação e autorização.\n";
 } finally {
+    if ($fixtureAlertId !== null) {
+        $pdo->prepare('DELETE FROM alert_history WHERE alert_id = :id')->execute(['id' => $fixtureAlertId]);
+        $pdo->prepare('DELETE FROM alert_evidence WHERE alert_id = :id')->execute(['id' => $fixtureAlertId]);
+        $pdo->prepare('DELETE FROM alerts WHERE id = :id')->execute(['id' => $fixtureAlertId]);
+    }
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
     $cleanupAudit = $pdo->prepare("DELETE FROM security_audit_events WHERE actor_id IN ({$placeholders}) OR target_id IN ({$placeholders})");
     $cleanupAudit->execute(array_merge($testUserIds, $testUserIds));
