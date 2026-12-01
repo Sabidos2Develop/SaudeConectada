@@ -45,6 +45,7 @@ $tables = [
     'device_patient_assignments',
     'telemetry_idempotency_keys',
     'security_audit_events',
+    'security_rate_limits',
 ];
 
 try {
