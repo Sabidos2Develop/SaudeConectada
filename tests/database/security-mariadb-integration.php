@@ -250,6 +250,18 @@ try {
         $auditCount->execute(['target_id' => $deviceId]);
         securityDbExpect((int) $auditCount->fetchColumn() === 1, 'Evento de auditoria deve ser persistido.');
 
+        // Historical telemetry and alerts must remain independent of the new identity model.
+        $historicalForeignKeys = (int) $pdo->query(
+            "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME IN ('telemetry_records', 'alerts')
+               AND REFERENCED_TABLE_NAME IN ('users', 'devices', 'patients')"
+        )->fetchColumn();
+        securityDbExpect(
+            $historicalForeignKeys === 0,
+            'Migrations de segurança não podem acoplar telemetrias/alertas históricos a identidades ou cadastros.'
+        );
+
         // Grants intentionally have no FK to patients, while new device assignment does.
         $grantForeignKeys = (int) $pdo->query(
             "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
