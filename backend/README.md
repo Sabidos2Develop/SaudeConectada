@@ -171,7 +171,7 @@ Alertas, vínculos de evidência, histórico do sistema e cursores são persisti
 - `GET /api/v1/alerts/detail?alert_id=...`: detalhe, snapshot da regra, evidências e histórico.
 - `POST /api/v1/alerts/review`: recebe `alert_id`, `target_status`, `justification` e `notes` opcionais.
 
-A API injeta `AlertAccessContextInterface` e exige identidade autenticada + permissão server-side por paciente. O contexto padrão é `AnonymousAlertAccessContext`, que nega acesso; até a integração real com a Issue #25, as rotas não oferecem bypass anônimo. Os testes podem injetar doubles de autorização somente em ambiente de teste. Transições seguem SC-ALERTS v1.0 e registram ator/justificativa/histórico na mesma transação.
+A API injeta `AlertAccessContextInterface` e exige identidade autenticada + permissão server-side por paciente. O contexto de produção é resolvido pela sessão e pelas concessões explícitas `user_patient_access`; o contexto anônimo e doubles são utilizados apenas em testes. Transições seguem SC-ALERTS v1.0 e registram ator/justificativa/histórico na mesma transação.
 
 ### Roteiro da demonstração ponta a ponta
 
@@ -230,5 +230,27 @@ As migrations 0004 e 0005 cobrem usuários, sessões, concessões, dispositivos,
 - Retenção de idempotência acompanha a idade offline + um dia, mínimo sete dias.
 - Em produção, `SAUDE_CONECTADA_APP_ENV=production`, chaves reais e allowlist com origens HTTPS exatas são obrigatórios.
 
-### Gate de publicação
-O CI valida código e MariaDB com dados sintéticos. O repositório não contém deployment/staging público configurado. A Issue #25 só poderá ser encerrada após instalação do proxy/TLS, configuração real de secrets e execução registrada do checklist em [security-hardening.md](../docs/deployment/security-hardening.md).
+### API do Incremento 4 — dispositivos, dashboard e indicadores
+
+A migration `0006_incremento_4_devices_analytics` evolui o cadastro existente e adiciona a cardinalidade 1:1 de associações ativas por paciente, o intervalo de recepção do simulador (5/10/30 s) e o índice para consultar a última telemetria recebida na associação atual. Migrations anteriores permanecem imutáveis.
+
+Rotas de dispositivos (somente `administrator`):
+- `GET /api/v1/devices?search=&status=&patient_id=&page=&per_page=` — inventário paginado.
+- `GET /api/v1/devices/detail?device_id=...` — detalhe, vínculo atual e estado derivado de recepção.
+- `PUT /api/v1/devices` — atualiza `display_name`, `status` ou `communication_interval_seconds`.
+- `POST /api/v1/devices/assignments` — cria vínculo; `replace_existing=true` encerra vínculos conflitantes e cria novo sem apagar histórico.
+- `POST /api/v1/devices/assignments/end` — encerra associação vigente.
+
+O estado de comunicação usa `received_at_utc` somente após o `started_at_utc` da associação atual: `awaiting_first_reading`, `updated` ou `no_update`. Não comprova conectividade física nem altera o estado administrativo do dispositivo.
+
+Rotas agregadas:
+- `GET /api/v1/dashboard/summary?from=...&to=...` — `from`/`to` opcionais em conjunto; padrão últimos sete dias; inclui pacientes dentro do grant, dispositivos associados, fila atual e alertas criados no período, e telemetria recebida.
+- `GET /api/v1/indicators?from=...&to=...&bucket=day|week&metric=...&priority=...` — série de telemetria e alertas, mais tempo médio de reconhecimento/resolução com amostras humanas reais do histórico.
+
+Os dois endpoints de relatório aplicam a lista de `can_read` antes de consultar/agregar; administrador não recebe acesso clínico implícito. Intervalos usam UTC, `[from,to)`, máximo 90 dias. Estados pendentes são `awaiting_human_review`, `acknowledged`, `under_review` e `confirmed`; `dismissed` e `resolved` são terminais. Não existe indicador de acompanhamento concluído sem entidade/evento de acompanhamento; não há métricas regionais nem interpretação clínica.
+
+Consulte [contrato HTTP do Incremento 4](../docs/api/incremento-4-devices-dashboard-indicators-v1.md) e o [guia de migrations](database/migrations/README.md). Os testes `tests/backend-device-api.php`, `tests/backend-reporting-api.php` e `tests/database/issue-61-64-mariadb-integration.php` cobrem contratos, autorização, persistência e agregações.
+
+## Segurança do modo local
+
+O escopo atual é exclusivamente local e usa dados sintéticos. Mantenha API, simulador e MariaDB vinculados a `127.0.0.1`; não expor portas em `0.0.0.0`, LAN ou Internet. A Issue #25 foi encerrada para este modo. Uma futura mudança de escopo para rede compartilhada ou uso de dados reais exige nova etapa de segurança e validação de implantação.
