@@ -1,11 +1,23 @@
 # Hardening e publicação segura — Saúde Conectada
 
-Este guia cobre a configuração operacional de produção. O exemplo de configuração não significa que exista um ambiente publicado nem substitui a verificação real de domínio/certificado.
+Este guia documenta controles de segurança e contém uma referência de configuração para uma eventual implantação externa. **O escopo operacional atual do projeto é exclusivamente local**, na máquina de desenvolvimento, com dados sintéticos gerados pelo simulador SmartBand e fixtures. Não existe publicação na Internet prevista nesta fase.
+
+## Modo de execução atual: somente local
+
+Os comandos e configurações do repositório mantêm os serviços vinculados ao loopback:
+
+- API PHP: `127.0.0.1:8080`, por meio de `composer run serve`.
+- Simulador: `127.0.0.1:5500`, por meio de `composer run serve-simulator`.
+- MariaDB: `127.0.0.1:3307`, conforme o mapeamento em `compose.yaml`.
+
+Acesso por `localhost`/loopback via HTTP é adequado ao modo de desenvolvimento local. **Não altere os binds para `0.0.0.0`, não encaminhe portas no roteador e não disponibilize a API ou o banco na rede local/Internet.** O MariaDB deve permanecer restrito ao loopback. Os dados usados nesta fase são fictícios/sintéticos; não inserir dados reais de saúde.
+
+Como não haverá publicação externa neste escopo, DNS público, certificado de domínio e terminação TLS em proxy não são critérios de aceite da execução local. Se o projeto passar a ser acessado por outros dispositivos, rede compartilhada ou Internet, será necessário abrir uma nova etapa de implantação, rever a superfície de exposição e executar integralmente o checklist de publicação abaixo antes de liberar o acesso.
 
 ## Segredos e variáveis
 
-Configure em cofre do ambiente, nunca no Git:
-- `SAUDE_CONECTADA_APP_ENV=production`
+Configure em ambiente seguro, nunca no Git:
+- `SAUDE_CONECTADA_APP_ENV=production` somente em uma implantação de produção.
 - `SAUDE_CONECTADA_AUTH_CSRF_KEY`: 64 caracteres hexadecimais gerados por `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`.
 - `SAUDE_CONECTADA_AUTH_RATE_LIMIT_KEY`: segunda chave independente de 64 caracteres hexadecimais; não reutilize a chave CSRF.
 - `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`: origens HTTPS completas/exatas, separadas por vírgula, sem curingas; obrigatória em produção.
@@ -32,9 +44,9 @@ Rate limiting é fail-closed. Se o banco, migration ou segredo HMAC estiver indi
 
 O dispositivo precisa manter a chave idempotente junto ao evento em sua fila persistente. Em timeout, desconexão, HTTP 429 ou 5xx, reenvie o mesmo payload e a mesma chave; não gere chave nova para uma tentativa cujo resultado seja incerto. O simulador HTML mantém uma entrega pendente apenas em memória para demonstração.
 
-## Nginx + PHP-FPM
+## Nginx + PHP-FPM — referência para implantação futura
 
-Use `nginx-saude-conectada.conf.example` como base e substitua domínio, diretório, upstream e certificados. Instale certificado válido, cadeia completa e renovação automática. A configuração redireciona HTTP para HTTPS, aceita TLS 1.2/1.3, limita corpo e timeouts e sinaliza `HTTPS=on` ao PHP-FPM somente no virtual host TLS.
+Use `nginx-saude-conectada.conf.example` somente como base para uma futura implantação externa e substitua domínio, diretório, upstream e certificados. Instale certificado válido, cadeia completa e renovação automática. A configuração redireciona HTTP para HTTPS, aceita TLS 1.2/1.3, limita corpo e timeouts e sinaliza `HTTPS=on` ao PHP-FPM somente no virtual host TLS.
 
 Não confie em `X-Forwarded-For` ou `X-Forwarded-Proto` recebidos diretamente da Internet. Se existir balanceador antes do Nginx, restrinja o acesso ao balanceador e configure explicitamente a cadeia de proxies confiáveis. Logs não devem registrar body, Authorization, cookie, query string/patient_id ou segredo.
 
@@ -43,12 +55,13 @@ Não confie em `X-Forwarded-For` ou `X-Forwarded-Proto` recebidos diretamente da
 1. Gere credencial: `php backend/bin/device-credentials.php provision --device-id=smartband-01 --name="SmartBand 01" --label=primary --expires-days=90`.
 2. Associe o dispositivo ao paciente pelo fluxo administrativo autorizado (Issue #61).
 3. Guarde o token no armazenamento seguro do dispositivo. Nunca o coloque em HTML, URL, log ou Git.
-4. Envie evento sintético por HTTPS com Bearer e Idempotency-Key; confirme 201 e consulta dentro do grant.
-5. Para rotação, crie nova credencial, atualize a SmartBand, confirme ingestão e só então revogue a antiga com `php backend/bin/device-credentials.php revoke --credential-id=<id>`.
+4. No escopo local atual, use somente token sintético/de desenvolvimento e envie telemetria de teste pelo loopback. Não configure um dispositivo físico para acessar uma API exposta na rede.
+5. Para rotacionar, crie nova credencial, atualize a SmartBand, confirme um envio e só então revogue a antiga com `php backend/bin/device-credentials.php revoke --credential-id=<id>`.
 
-## Checklist obrigatório no ambiente publicado
+## Checklist para uma futura publicação externa
 
-Registre data/hora, domínio e commit verificado, sem gravar tokens ou dados pessoais:
+Este checklist **não é requisito para executar o projeto em loopback**. Caso o escopo mude para rede compartilhada ou Internet, registre data/hora, domínio e commit verificado, sem gravar tokens ou dados pessoais:
+
 - [ ] DNS/firewall apontam à infraestrutura prevista; porta 80 redireciona HTTPS.
 - [ ] Certificado válido para o domínio, cadeia confiável e renovação ativa; TLS 1.0/1.1 desabilitados.
 - [ ] `curl -I http://<dominio>/health` redireciona para HTTPS.
@@ -64,4 +77,4 @@ Registre data/hora, domínio e commit verificado, sem gravar tokens ou dados pes
 - [ ] Logs não incluem corpo, Authorization, cookie, query string/patient_id ou tokens.
 - [ ] Monitoramento alerta para 429, 5xx, falha MariaDB/rate limiter, certificado e deriva de relógio.
 
-**Não encerre a Issue #25 nem habilite dados reais até anexar evidências desta checklist no ambiente efetivamente publicado e obter aprovação do QA.** CI MariaDB local não prova DNS, certificado, terminação TLS do balanceador ou configuração dos secrets.
+**Não publique a API nem habilite dados reais sem executar esse checklist no ambiente efetivamente publicado e obter aprovação do QA.** Os testes locais/CI não provam DNS, certificado, terminação TLS do balanceador ou configuração de secrets. Para o escopo atual exclusivamente local e sintético, esses testes de infraestrutura externa não se aplicam.
