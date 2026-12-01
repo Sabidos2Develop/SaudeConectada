@@ -314,7 +314,7 @@ try {
         echo "OK: security identity schema, constraints, revocation-ready credential storage, patient grants, device assignment history and idempotency on MariaDB {$version}.\n";
     } finally {
         // Remove only synthetic records created by this test, in FK-safe order.
-        $pdo->prepare('DELETE FROM security_audit_events WHERE target_id = :id OR actor_id = :id')->execute(['id' => $deviceId]);
+        $pdo->prepare('DELETE FROM security_audit_events WHERE target_id = :target_id OR actor_id = :actor_id')->execute(['target_id' => $deviceId, 'actor_id' => $deviceId]);
         $pdo->prepare('DELETE FROM telemetry_idempotency_keys WHERE device_id = :id')->execute(['id' => $deviceId]);
         $pdo->prepare('DELETE FROM device_patient_assignments WHERE device_id = :id')->execute(['id' => $deviceId]);
         $pdo->prepare('DELETE FROM device_credentials WHERE device_id = :id')->execute(['id' => $deviceId]);

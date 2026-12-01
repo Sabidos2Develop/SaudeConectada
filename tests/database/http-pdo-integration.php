@@ -130,7 +130,7 @@ try {
     }
     $pdo->prepare('DELETE FROM device_patient_assignments WHERE device_id = :device_id')->execute(['device_id' => $deviceId]);
     $pdo->prepare('DELETE FROM device_credentials WHERE device_id = :device_id')->execute(['device_id' => $deviceId]);
-    $pdo->prepare('DELETE FROM security_audit_events WHERE target_id = :device_id OR actor_id = :device_id')->execute(['device_id' => $deviceId]);
+    $pdo->prepare('DELETE FROM security_audit_events WHERE target_id = :target_device_id OR actor_id = :actor_device_id')->execute(['target_device_id' => $deviceId, 'actor_device_id' => $deviceId]);
     $pdo->prepare('DELETE FROM devices WHERE device_id = :device_id')->execute(['device_id' => $deviceId]);
     $pdo->prepare('DELETE FROM patients WHERE patient_id = :patient_id')->execute(['patient_id' => $patientId]);
     $pdo->prepare('DELETE FROM users WHERE user_id = :user_id')->execute(['user_id' => $grantorId]);
