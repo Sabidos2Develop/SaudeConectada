@@ -105,7 +105,7 @@ Estados: `awaiting_human_review`, `acknowledged`, `under_review`, `confirmed`, `
 
 1. Profissional abre a lista de dispositivos dentro de seu escopo.
 2. Consulta identificador, vínculo vigente e última telemetria recebida.
-3. Se a funcionalidade de associação for aprovada, seleciona paciente e dispositivo e registra o vínculo.
+3. Seleciona paciente e SmartBand disponível e registra o vínculo conforme a cardinalidade 1:1 aprovada.
 4. Reassociação não pode apagar o histórico anterior.
 
 A cardinalidade e o comportamento de reassociação seguem as regras aprovadas na seção 6.2. A consulta e o gerenciamento por API continuam pendentes de implementação.
