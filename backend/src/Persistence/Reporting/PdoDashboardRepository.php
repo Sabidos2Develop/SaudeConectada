@@ -208,7 +208,7 @@ final class PdoDashboardRepository implements DashboardRepositoryInterface
                     'pending_current' => $pendingCurrent,
                     'pending_created_in_period' => $pendingCreatedInPeriod,
                     'by_status_created_in_period' => $alertStatus,
-                    'by_priority' => $alertPriority,
+                    'by_priority_created_in_period' => $alertPriority,
                     'recent' => $recentAlerts,
                 ],
                 'telemetry' => [
@@ -243,7 +243,7 @@ final class PdoDashboardRepository implements DashboardRepositoryInterface
                 'pending_current' => 0,
                 'pending_created_in_period' => 0,
                 'by_status_created_in_period' => array_fill_keys(['awaiting_human_review', 'acknowledged', 'under_review', 'confirmed', 'dismissed', 'resolved'], 0),
-                'by_priority' => ['informational' => 0, 'review' => 0, 'priority' => 0],
+                'by_priority_created_in_period' => ['informational' => 0, 'review' => 0, 'priority' => 0],
                 'recent' => [],
             ],
             'telemetry' => [
