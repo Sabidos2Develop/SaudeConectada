@@ -209,11 +209,17 @@ final class UserSessionService
     public function csrfIsValid(Request $request): bool
     {
         $provided = $request->header('X-CSRF-Token');
-        $expected = $this->currentCsrfToken();
+
+        try {
+            $expected = $this->currentCsrfToken();
+        } catch (\\Throwable) {
+            // Missing or invalid server-side key must deny mutations.
+            return false;
+        }
 
         return $provided !== null
             && $expected !== null
-            && preg_match('/\A[a-f0-9]{64}\z/D', $provided) === 1
+            && preg_match('/\\A[a-f0-9]{64}\\z/D', $provided) === 1
             && hash_equals($expected, $provided);
     }
 
