@@ -16,9 +16,10 @@ final class CorsPolicy
      */
     private const ROUTE_METHODS_BY_PATH = [
         '/api/v1/telemetry' => ['GET', 'POST'],
-        '/api/v1/alerts' => ['GET'],
-        '/api/v1/alerts/detail' => ['GET'],
-        '/api/v1/alerts/review' => ['POST'],
+        // Preserve the pre-existing CORS preflight contract for alert routes.
+        '/api/v1/alerts' => ['GET', 'POST'],
+        '/api/v1/alerts/detail' => ['GET', 'POST'],
+        '/api/v1/alerts/review' => ['GET', 'POST'],
         '/api/v1/patients' => ['GET', 'POST', 'PUT'],
         '/api/v1/patients/detail' => ['GET'],
     ];
