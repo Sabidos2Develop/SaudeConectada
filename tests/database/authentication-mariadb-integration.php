@@ -49,6 +49,7 @@ try {
     $pdo->exec("DELETE FROM alert_history WHERE alert_id IN (SELECT id FROM alerts WHERE patient_id = 'qa-auth-patient')");
     $pdo->exec("DELETE FROM alert_evidence WHERE alert_id IN (SELECT id FROM alerts WHERE patient_id = 'qa-auth-patient')");
     $pdo->exec("DELETE FROM alerts WHERE patient_id = 'qa-auth-patient'");
+    $pdo->prepare('DELETE FROM patients WHERE patient_id = :patient_id')->execute(['patient_id' => 'qa-auth-patient']);
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
     $cleanupAudit = $pdo->prepare("DELETE FROM security_audit_events WHERE actor_id IN ({$placeholders}) OR target_id IN ({$placeholders})");
     $cleanupAudit->execute(array_merge($testUserIds, $testUserIds));
@@ -58,6 +59,14 @@ try {
     $cleanupSessions->execute($testUserIds);
     $cleanupUsers = $pdo->prepare("DELETE FROM users WHERE user_id IN ({$placeholders})");
     $cleanupUsers->execute($testUserIds);
+
+    $pdo->prepare(
+        'INSERT INTO patients (patient_id, display_name, status, created_at, updated_at)
+         VALUES (:patient_id, :display_name, \'active\', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+    )->execute([
+        'patient_id' => 'qa-auth-patient',
+        'display_name' => 'QA Synthetic Patient',
+    ]);
 
     $password = 'Correct-Horse-Battery-42!';
     $algorithm = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
@@ -193,6 +202,35 @@ try {
     $adminMeBody = json_decode($adminMe->body(), true, 64, JSON_THROW_ON_ERROR);
     authDbExpect($adminMe->statusCode() === 200, 'Sessão válida deve resolver /auth/me.');
     authDbExpect($adminMeBody['data']['user']['role'] === 'administrator', 'Papel deve vir do banco e da sessão, não do cliente.');
+
+    $adminPatients = $app->handle(new Request('GET', '/api/v1/patients', '', [
+        'Cookie' => $adminLogin['cookie'],
+    ]));
+    $adminPatientsBody = json_decode($adminPatients->body(), true, 64, JSON_THROW_ON_ERROR);
+    authDbExpect(
+        $adminPatients->statusCode() === 200
+        && count(array_filter(
+            $adminPatientsBody['data'],
+            static fn (array $patient): bool => $patient['patient_id'] === 'qa-auth-patient'
+        )) === 1,
+        'Administrador autenticado deve poder consultar o cadastro mínimo de pacientes.'
+    );
+
+    $adminPatientUpdate = $app->handle(new Request(
+        'PUT',
+        '/api/v1/patients',
+        json_encode([
+            'patient_id' => 'qa-auth-patient',
+            'display_name' => 'QA Synthetic Patient Updated',
+            'status' => 'inactive',
+        ], JSON_THROW_ON_ERROR),
+        [
+            'Cookie' => $adminLogin['cookie'],
+            'Content-Type' => 'application/json',
+            'X-CSRF-Token' => $adminLogin['body']['data']['csrf_token'],
+        ]
+    ));
+    authDbExpect($adminPatientUpdate->statusCode() === 200, 'Administrador autenticado com CSRF pode atualizar cadastro mínimo.');
     $tests++;
 
     $adminNoGrant = $app->handle(new Request(
@@ -220,6 +258,10 @@ try {
         ['Cookie' => $professionalLogin['cookie']]
     ));
     authDbExpect($professionalList->statusCode() === 200, 'Profissional com concessão de leitura pode consultar alertas do paciente autorizado.');
+    $professionalPatients = $app->handle(new Request('GET', '/api/v1/patients', '', [
+        'Cookie' => $professionalLogin['cookie'],
+    ]));
+    authDbExpect($professionalPatients->statusCode() === 200, 'Profissional com grant de leitura deve consultar cadastro mínimo no escopo autorizado.');
 
     $professionalCrossPatient = $app->handle(new Request(
         'GET',
@@ -263,6 +305,10 @@ try {
 
     $viewerLogin = authLogin($app, 'qa-viewer@example.test', $password);
     authDbExpect($viewerLogin['response']->statusCode() === 200, 'Viewer ativo deve autenticar.');
+    $viewerPatients = $app->handle(new Request('GET', '/api/v1/patients', '', [
+        'Cookie' => $viewerLogin['cookie'],
+    ]));
+    authDbExpect($viewerPatients->statusCode() === 200, 'Viewer com grant de leitura deve consultar cadastro mínimo no escopo autorizado.');
     $viewerReview = $app->handle(new Request(
         'POST',
         '/api/v1/alerts/review',
@@ -324,6 +370,7 @@ try {
         $pdo->prepare('DELETE FROM alert_evidence WHERE alert_id = :id')->execute(['id' => $fixtureAlertId]);
         $pdo->prepare('DELETE FROM alerts WHERE id = :id')->execute(['id' => $fixtureAlertId]);
     }
+    $pdo->prepare('DELETE FROM patients WHERE patient_id = :patient_id')->execute(['patient_id' => 'qa-auth-patient']);
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
     $cleanupAudit = $pdo->prepare("DELETE FROM security_audit_events WHERE actor_id IN ({$placeholders}) OR target_id IN ({$placeholders})");
     $cleanupAudit->execute(array_merge($testUserIds, $testUserIds));
