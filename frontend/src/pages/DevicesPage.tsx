@@ -68,12 +68,12 @@ export function DevicesPage() {
 
   useEffect(() => {
     const requestedPatient = params.get('patient_id')
-    if (requestedPatient) {
+    if (requestedPatient && requestedPatient !== patientId) {
       setPatientId(requestedPatient)
       setPatientIdInput(requestedPatient)
       setRefreshToken((value) => value + 1)
     }
-  }, [params])
+  }, [params, patientId])
 
   function openEdit(device: Device) {
     setEditDevice(device)
