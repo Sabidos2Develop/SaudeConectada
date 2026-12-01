@@ -8,11 +8,20 @@ use InvalidArgumentException;
 
 final class CorsPolicy
 {
-    private const CORS_PATHS = [
-        '/api/v1/telemetry',
-        '/api/v1/alerts',
-        '/api/v1/alerts/detail',
-        '/api/v1/alerts/review',
+    /**
+     * CORS methods are scoped per route. PUT is exposed only for patient
+     * updates and is not enabled for telemetry or alert endpoints.
+     *
+     * @var array<string,list<string>>
+     */
+    private const ROUTE_METHODS_BY_PATH = [
+        '/api/v1/telemetry' => ['GET', 'POST'],
+        // Preserve the pre-existing CORS preflight contract for alert routes.
+        '/api/v1/alerts' => ['GET', 'POST'],
+        '/api/v1/alerts/detail' => ['GET', 'POST'],
+        '/api/v1/alerts/review' => ['GET', 'POST'],
+        '/api/v1/patients' => ['GET', 'POST', 'PUT'],
+        '/api/v1/patients/detail' => ['GET'],
     ];
 
     /** @var list<string> */
@@ -20,12 +29,6 @@ final class CorsPolicy
         'http://127.0.0.1:5500',
         'http://localhost:5500',
     ];
-
-    /** @var list<string> */
-    private const ALLOWED_METHODS = ['GET', 'POST'];
-
-    /** @var list<string> */
-    private const ROUTE_METHODS = ['GET', 'POST', 'OPTIONS'];
 
     /** @var list<string> */
     private const ALLOWED_HEADERS = ['accept', 'content-type'];
@@ -68,14 +71,14 @@ final class CorsPolicy
     }
 
     /**
-     * Apply CORS only to the telemetry endpoint. The callback keeps routing
-     * independent from browser-origin policy.
+     * Apply the exact route policy; the callback keeps routing independent
+     * from browser-origin policy.
      *
      * @param callable(Request): Response $next
      */
     public function handle(Request $request, callable $next): Response
     {
-        if (!in_array($request->path(), self::CORS_PATHS, true)) {
+        if (!array_key_exists($request->path(), self::ROUTE_METHODS_BY_PATH)) {
             return $next($request);
         }
 
@@ -120,6 +123,8 @@ final class CorsPolicy
             return $this->originNotAllowed();
         }
 
+        $allowedMethods = self::ROUTE_METHODS_BY_PATH[$request->path()];
+        $routeMethods = array_merge($allowedMethods, ['OPTIONS']);
         $requestedMethod = $request->header('Access-Control-Request-Method');
 
         if ($requestedMethod === null || trim($requestedMethod) === '') {
@@ -131,14 +136,14 @@ final class CorsPolicy
             ], 400);
         }
 
-        if (!in_array(strtoupper(trim($requestedMethod)), self::ALLOWED_METHODS, true)) {
+        if (!in_array(strtoupper(trim($requestedMethod)), $allowedMethods, true)) {
             return Response::json([
                 'error' => [
                     'code' => 'cors_method_not_allowed',
                     'message' => 'O método solicitado não é permitido para a rota solicitada.',
                 ],
             ], 405, [
-                'Allow' => implode(', ', self::ROUTE_METHODS),
+                'Allow' => implode(', ', $routeMethods),
             ]);
         }
 
@@ -157,10 +162,10 @@ final class CorsPolicy
 
         return Response::noContent(204, [
             'Access-Control-Allow-Origin' => $origin,
-            'Access-Control-Allow-Methods' => implode(', ', self::ALLOWED_METHODS),
+            'Access-Control-Allow-Methods' => implode(', ', $allowedMethods),
             'Access-Control-Allow-Headers' => 'Content-Type, Accept',
             'Access-Control-Max-Age' => '600',
-            'Allow' => implode(', ', self::ROUTE_METHODS),
+            'Allow' => implode(', ', $routeMethods),
             'Vary' => 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
         ]);
     }
@@ -175,9 +180,7 @@ final class CorsPolicy
         ], 403);
     }
 
-    /**
-     * Check both syntactic validity and exact membership in the allowlist.
-     */
+    /** Check both syntactic validity and exact membership in the allowlist. */
     private function isAllowedOrigin(string $origin): bool
     {
         return $this->isValidOrigin($origin)

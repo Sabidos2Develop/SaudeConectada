@@ -257,4 +257,39 @@ $health = $application->handle(new Request(
 expectCors($health->statusCode() === 200, 'CORS do endpoint de telemetria não deve alterar /health.');
 $tests++;
 
+
+// Patient CORS is explicit and grants PUT only to the patient collection endpoint.
+$patientPreflight = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/patients',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'PUT',
+        'Access-Control-Request-Headers' => 'content-type',
+    ]
+));
+expectCors($patientPreflight->statusCode() === 204, 'Preflight PUT de pacientes deve ser aceito para origem autorizada.');
+expectCors(
+    $patientPreflight->header('Access-Control-Allow-Methods') === 'GET, POST, PUT',
+    'CORS de pacientes deve expor somente GET, POST e PUT.'
+);
+$tests++;
+
+$telemetryPutPreflight = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'PUT',
+    ]
+));
+expectCors($telemetryPutPreflight->statusCode() === 405, 'PUT não deve ser liberado para telemetria.');
+expectCors(
+    $telemetryPutPreflight->header('Allow') === 'GET, POST, OPTIONS',
+    'CORS de telemetria deve preservar os métodos anteriores.'
+);
+$tests++;
+
 echo 'OK: ' . $tests . " cenários de CORS e preflight.\n";

@@ -150,7 +150,10 @@ final class Request
             if (
                 preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/D', $name) !== 1
                 || preg_match('//u', $value) !== 1
-                || preg_match('/[\x00-\x1F\x7F]/u', $value) === 1
+                // SC-TELEMETRY v1.0 accepts opaque patient identifiers,
+                // including whitespace/control characters; controllers validate
+                // their own parameter contracts and must preserve this value.
+                || ($name !== 'patient_id' && preg_match('/[\x00-\x1F\x7F]/u', $value) === 1)
             ) {
                 $valid = false;
                 return [];
