@@ -4,6 +4,7 @@ import { AppShell } from './layout/AppShell'
 import { DashboardPage } from './pages/DashboardPage'
 import { DevicesPage } from './pages/DevicesPage'
 import { PatientsPage } from './pages/PatientsPage'
+import { PatientDetailPage } from './pages/PatientDetailPage'
 import { PatientRecordPage } from './pages/PatientRecordPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { IndicatorsPage } from './pages/IndicatorsPage'
@@ -23,6 +24,7 @@ export function App() {
         <Route element={<AppShell />}>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/pacientes" element={<PatientsPage />} />
+          <Route path="/pacientes/:patientId" element={<PatientDetailPage />} />
           <Route path="/dispositivos" element={<DevicesPage />} />
           <Route path="/prontuario" element={<PatientRecordPage />} />
           <Route path="/triagem" element={<AlertsPage />} />
