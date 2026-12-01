@@ -251,3 +251,87 @@ Para esta capacidade de explicação, recomenda-se **consumo exclusivo das APIs 
 ---
 
 **Decisão solicitada ao Líder Técnico:** avaliar a proposta, definir sua relação com o escopo histórico da Issue #23 e aprovar o contrato/arquitetura da explicação Gemini antes da implementação definitiva no Incremento 5.
+
+
+## 14. Adequação ao guia geral de implementação Gemini fornecido pelo responsável
+
+O guia geral de integração PHP + IoT + MariaDB + Gemini foi analisado e deve ser utilizado como referência de engenharia, não como especificação a ser copiada literalmente. As adaptações necessárias ao Saúde Conectada são:
+
+### 14.1. Arquitetura de entrada e chamada ao provedor
+
+A regra de segurança do guia está aprovada: o navegador nunca chama o Gemini e nunca recebe a chave. A única API pública da aplicação continua sendo a API PHP, que autentica o ator, aplica autorização por paciente/alerta, valida a solicitação e controla a persistência e auditoria.
+
+Para o protótipo, o notebook pode chamar as APIs locais e o Gemini a partir do ambiente Python de desenvolvimento, com chave em secret/environment. Isso é apenas experimento local.
+
+Para o produto, recomenda-se que o PHP seja o gateway/orquestrador da solicitação de explicação. Há duas opções técnicas para o líder decidir:
+- **Opção A — PHP chama Gemini diretamente:** o PHP busca os dados autorizados, monta o contexto, aplica os resultados analíticos necessários, chama o Gemini por HTTPS e persiste a saída validada. O notebook Python fica como laboratório de prompt/validação e o pacote Python da Issue #23 mantém as análises que realmente necessitem de Pandas/NumPy.
+- **Opção B — serviço Python interno:** o PHP recebe e autoriza a chamada, depois invoca um serviço Python privado (por exemplo, FastAPI) que prepara análises e chama o Gemini. Esse serviço nunca é exposto diretamente ao navegador; a chave fica no ambiente privado do serviço. Esta opção deve ser escolhida somente se a análise Python justificar o componente e a operação adicional.
+
+Não implementar simultaneamente os dois caminhos. O líder deve selecionar uma opção antes da entrega definitiva. Para a primeira capacidade de explicação de alertas, a Opção A é a mais simples e reduz componentes de runtime; a Opção B pode ser reavaliada se o escopo analítico da Issue #23 exigir um serviço Python residente.
+
+### 14.2. Banco de dados e rastreabilidade
+
+Não criar automaticamente as três tabelas do guia. A recomendação inicial é:
+- **Prompts:** manter templates versionados no repositório, com identificador, versão e hash. Uma tabela editável de prompts só se justifica se houver requisito aprovado de gestão dinâmica por usuários administradores, com autorização, histórico e fluxo de aprovação.
+- **Execuções de IA:** se o resultado for persistido e consultável pela aplicação, criar uma migration própria e revisada para histórico de execuções/explicações. Registrar, no mínimo, alerta relacionado, ator solicitante quando aplicável, provedor/modelo, versão e hash do prompt, versão do schema, fingerprint do contexto, status, timestamps, latência, metadados de uso/tokens quando fornecidos e JSON final validado.
+- **Contexto enviado:** evitar persistir cópias integrais redundantes de telemetria e prompt por padrão. Preferir IDs das evidências, janela consultada, fingerprint/hash e metadados suficientes para rastreabilidade. Qualquer snapshot adicional exige justificativa e política de retenção.
+- **Falhas:** armazenar código de erro normalizado e metadados úteis; não gravar chave, cabeçalhos de autorização, stack trace ou mensagens brutas com possíveis segredos.
+
+Não alterar as tabelas canônicas `telemetry_records` e `alerts` para acomodar conteúdo gerado por IA. A explicação deve ter origem e ciclo de vida próprios, separados do alerta determinístico.
+
+### 14.3. Contrato, prompt e semântica para Saúde Conectada
+
+Adaptar os termos genéricos do guia:
+- usar **explicação**, **observação** e **comparação histórica**, não “diagnóstico”;
+- evitar “recomendação”, “ação corretiva”, “causa provável” ou classificação clínica;
+- não deixar o Gemini criar ou alterar `priority`, `status`, `category`, regra, limiar ou evidências do SC-ALERTS;
+- não usar `confiabilidade` como confiança clínica do modelo; usar qualidade/suficiência dos dados, calculada pelo Python/PHP a partir de quantidade, período, completude e consistência;
+- não inventar limites de referência: os únicos limiares factuais são os registrados na regra/versionamento determinístico;
+- retornar as referências de evidência e as limitações junto da explicação.
+
+O contrato proposto `SC-ALERT-EXPLANATION v1.0` permanece separado de SC-ALERTS v1.0. Campos de conteúdo devem ser descritivos e fundamentados no contexto: título, resumo, explicação da regra, comparação histórica, observações, limitações e qualidade dos dados.
+
+### 14.4. Endpoint e padrões HTTP
+
+Não copiar a rota genérica `/api/index.php?action=ai_analysis`. A aplicação existente utiliza roteador PHP com rotas REST explícitas, por método e caminho, no padrão `/api/v1/...`. O endpoint final deverá seguir esse padrão, ser aprovado e documentado antes da implementação. Como o roteador atual não usa segmentos dinâmicos no caminho, o contrato poderá identificar o alerta por parâmetro validado ou corpo JSON, de acordo com a decisão do Backend.
+
+A rota deve autenticar e autorizar o usuário no servidor, verificar acesso ao alerta/paciente, limitar frequência e tamanho de contexto, aplicar timeout e não oferecer SQL ou seleção arbitrária de registros pelo cliente.
+
+A resposta do endpoint PHP deve diferenciar:
+- erro de autenticação/autorização do usuário da aplicação;
+- indisponibilidade ou rejeição do provedor Gemini;
+- limite/quota do provedor;
+- timeout;
+- resposta do modelo inválida ou incompatível com o schema;
+- falha de persistência interna.
+
+Não repassar ao navegador corpos brutos de erro do Google. Normalizar códigos e mensagens públicas.
+
+### 14.5. Modelo de acesso e chave
+
+- A chave é segredo de servidor, configurado por ambiente/secret store.
+- O nome da variável, por exemplo `GEMINI_API_KEY`, deve ser único e consistente em código e documentação.
+- O modelo deve ser definido em configuração (`GEMINI_MODEL`) e validado contra os modelos efetivamente habilitados para o projeto no momento da execução.
+- Para a API REST nativa Gemini, a documentação atual descreve o cabeçalho `x-goog-api-key`; SDK oficial também pode receber a chave por configuração do cliente.
+- O uso da API gratuita deve ser apenas experimental, com dados sintéticos, considerando suas cotas e suas condições de tratamento de conteúdo.
+- O código deve permitir trocar o provedor/modelo sem espalhar IDs de modelo por controllers ou pelo Front-end.
+
+### 14.6. Requisitos de resiliência adicionais
+
+A chamada à IA é complementar e nunca pode bloquear:
+- ingestão e persistência de telemetria;
+- execução do motor determinístico;
+- criação, listagem, consulta ou revisão humana de alertas.
+
+Aplicar timeout finito, limites de tentativas, backoff para falhas temporárias, proteção contra chamadas duplicadas, cache por fingerprint e controle de concorrência. HTTP 429 deve respeitar a política de quota/retentativa; falhas permanentes não devem entrar em loop de retry.
+
+## 15. Decisões que o Líder Técnico deve fechar antes da implementação
+
+1. Selecionar Opção A (GeminiClient PHP) ou Opção B (serviço Python privado atrás do PHP).
+2. Delimitar a relação entre o Motor Analítico Python previsto na Issue #23 e a capacidade de explicação Gemini, sem duplicar responsabilidades.
+3. Aprovar o schema `SC-ALERT-EXPLANATION v1.0` e a localização/versionamento dos prompts.
+4. Decidir a persistência de execuções de IA e o mínimo de metadados/auditoria necessário.
+5. Definir a rota REST PHP e a forma de solicitar/regenerar/consultar uma explicação.
+6. Confirmar os contratos, filtros, paginação e autenticação que serão entregues ao final do Incremento 4.
+7. Definir critérios de QA para fidelidade às evidências, ausência de invenção, amostras insuficientes, erros do provedor, quota e não interferência no motor determinístico.
+
