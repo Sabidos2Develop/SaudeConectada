@@ -60,7 +60,7 @@ export function AlertsPage() {
   const [reviewError, setReviewError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (requestedPage = page) => {
     if (!patientId.trim()) { setError('Informe o identificador do paciente para consultar alertas.'); return }
     if (!fromDate || !toDate || fromDate > toDate) { setError('Informe um intervalo de datas válido.'); return }
     setLoading(true); setError(''); setNotice(''); setSearched(true)
@@ -71,7 +71,7 @@ export function AlertsPage() {
         to: startOfNextUtcDay(toDate),
         status: status ? status as AlertStatus : undefined,
         priority: priority ? priority as Priority : undefined,
-        page,
+        page: requestedPage,
         per_page: 20,
       })
       setRows(result.data); setTotalPages(result.pagination.total_pages)
@@ -81,7 +81,7 @@ export function AlertsPage() {
     } finally { setLoading(false) }
   }, [patientId, fromDate, toDate, status, priority, page])
 
-  useEffect(() => { if (params.get('patient_id')) void load() }, [])
+  useEffect(() => { if (params.get('patient_id')) void load(1) }, [])
 
   async function openDetail(alertId: string) {
     setDetail(null); setDetailError(''); setTargetStatus(''); setJustification(''); setNotes(''); setReviewError('')
@@ -119,7 +119,7 @@ export function AlertsPage() {
   return (
     <>
       <PageHeader title="Central de alertas" description="Alertas emitidos pelo motor determinístico SC-ALERTS v1.0. A prioridade é operacional e não representa diagnóstico ou gravidade clínica." />
-      <form onSubmit={(event) => { event.preventDefault(); setPage(1); void load() }} className="grid gap-3 rounded-2xl border border-sc-border bg-sc-surface p-4 md:grid-cols-2 xl:grid-cols-5">
+      <form onSubmit={(event) => { event.preventDefault(); setPage(1); void load(1) }} className="grid gap-3 rounded-2xl border border-sc-border bg-sc-surface p-4 md:grid-cols-2 xl:grid-cols-5">
         <label className="grid gap-1.5 text-xs text-sc-secondary xl:col-span-2">Identificador do paciente
           <Input value={patientId} onChange={(event) => setPatientId(event.target.value)} placeholder="pat-9921" required />
         </label>
@@ -170,8 +170,8 @@ export function AlertsPage() {
           </div>
           <div className="flex items-center justify-between border-t border-sc-border px-4 py-3 text-xs text-sc-muted">
             <span>Página {page} de {totalPages}</span><div className="flex gap-2">
-              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Anterior</Button>
-              <Button size="sm" variant="secondary" disabled={page >= totalPages || totalPages === 0} onClick={() => setPage((value) => value + 1)}>Próxima</Button>
+              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => { const next = Math.max(1, page - 1); setPage(next); void load(next) }}>Anterior</Button>
+              <Button size="sm" variant="secondary" disabled={page >= totalPages || totalPages === 0} onClick={() => { const next = page + 1; setPage(next); void load(next) }}>Próxima</Button>
             </div>
           </div>
         </section>
