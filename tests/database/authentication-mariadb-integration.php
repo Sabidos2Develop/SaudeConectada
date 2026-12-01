@@ -309,6 +309,30 @@ try {
         'Cookie' => $viewerLogin['cookie'],
     ]));
     authDbExpect($viewerPatients->statusCode() === 200, 'Viewer com grant de leitura deve consultar cadastro mínimo no escopo autorizado.');
+
+    // Even an accidentally over-broad patient grant cannot override the viewer role.
+    $pdo->prepare(
+        'UPDATE user_patient_access SET can_manage_patient = 1
+         WHERE user_id = :user_id AND patient_id = :patient_id'
+    )->execute([
+        'user_id' => 'qa-auth-viewer',
+        'patient_id' => 'qa-auth-patient',
+    ]);
+    $viewerPatientUpdate = $app->handle(new Request(
+        'PUT',
+        '/api/v1/patients',
+        json_encode([
+            'patient_id' => 'qa-auth-patient',
+            'display_name' => 'Viewer must not update this',
+            'status' => 'active',
+        ], JSON_THROW_ON_ERROR),
+        [
+            'Cookie' => $viewerLogin['cookie'],
+            'Content-Type' => 'application/json',
+            'X-CSRF-Token' => $viewerLogin['body']['data']['csrf_token'],
+        ]
+    ));
+    authDbExpect($viewerPatientUpdate->statusCode() === 403, 'Viewer não pode alterar cadastro mesmo com flag can_manage_patient.');
     $viewerReview = $app->handle(new Request(
         'POST',
         '/api/v1/alerts/review',
