@@ -83,15 +83,23 @@ final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, 
             return [];
         }
 
-        $statement = $this->connection()->prepare(
-            'SELECT patient_id
-             FROM user_patient_access
-             WHERE user_id = :user_id
-               AND is_active = 1
-               AND (can_read = 1 OR can_manage_patient = 1)
-             ORDER BY patient_id'
-        );
-        $statement->execute(['user_id' => $this->principal['user_id']]);
+        // Administrators may manage the minimal patient registry, but this
+        // list is not reused by alert or telemetry authorization.
+        if ($this->principal['role'] === 'administrator') {
+            $statement = $this->connection()->query(
+                'SELECT patient_id FROM patients ORDER BY patient_id'
+            );
+        } else {
+            $statement = $this->connection()->prepare(
+                'SELECT patient_id
+                 FROM user_patient_access
+                 WHERE user_id = :user_id
+                   AND is_active = 1
+                   AND (can_read = 1 OR can_manage_patient = 1)
+                 ORDER BY patient_id'
+            );
+            $statement->execute(['user_id' => $this->principal['user_id']]);
+        }
 
         return array_values(array_map(
             static fn (array $row): string => (string) $row['patient_id'],
