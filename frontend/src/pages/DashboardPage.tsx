@@ -7,6 +7,20 @@ import { PageHeader } from '../components/PageHeader'
 import { Button } from '../components/ui/button'
 import { ApiError } from '../lib/http'
 
+const STATUS_LABELS: Record<string, string> = {
+  awaiting_human_review: 'Aguardando revisão humana',
+  acknowledged: 'Reconhecido',
+  under_review: 'Em análise',
+  confirmed: 'Confirmado',
+  dismissed: 'Descartado',
+  resolved: 'Resolvido',
+}
+const PRIORITY_LABELS: Record<string, string> = {
+  informational: 'Informativo',
+  review: 'Revisão',
+  priority: 'Prioridade operacional',
+}
+
 function SummaryCard({ title, value, note, icon: Icon }: { title: string; value: number; note: string; icon: LucideIcon }) {
   return (
     <article className="sc-card-gradient rounded-2xl border border-sc-border p-4">
@@ -25,6 +39,33 @@ function MetricCount({ label, value }: { label: string; value: number }) {
     <span className="text-sm text-sc-secondary">{label}</span>
     <strong className="font-numeric text-sm">{formatNumber(value)}</strong>
   </div>
+}
+
+function DistributionCard({ title, entries }: { title: string; entries: Array<[string, number]> }) {
+  const maximum = Math.max(1, ...entries.map(([, value]) => value))
+  return (
+    <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
+      <h2 className="font-semibold">{title}</h2>
+      {entries.length === 0 ? <div className="mt-3"><EmptyState title="A API não retornou a distribuição para este período." /></div> : (
+        <ul className="mt-3 space-y-3">
+          {entries.map(([key, value]) => {
+            const label = title.includes('estado') ? (STATUS_LABELS[key] ?? key) : (PRIORITY_LABELS[key] ?? key)
+            return (
+              <li key={key}>
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-sc-secondary">{label}</span>
+                  <strong className="font-numeric">{formatNumber(value)}</strong>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sc-hover" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={maximum} aria-valuenow={value}>
+                  <div className="h-full rounded-full bg-sc-cyan" style={{ width: (value / maximum * 100) + '%' }} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 export function DashboardPage() {
@@ -68,6 +109,11 @@ export function DashboardPage() {
           </div>
 
           <div className="grid gap-4 xl:grid-cols-2">
+            <DistributionCard title="Alertas por estado no período" entries={Object.entries(summary.alerts.by_status_created_in_period ?? {})} />
+            <DistributionCard title="Alertas por prioridade operacional no período" entries={Object.entries(summary.alerts.by_priority_created_in_period ?? {})} />
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-2">
             <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
               <h2 className="font-semibold">Comunicação das associações</h2>
               <p className="mt-1 text-xs text-sc-muted">Estado derivado da última telemetria recebida após o início do vínculo atual.</p>
@@ -103,7 +149,7 @@ export function DashboardPage() {
                     <li key={alert.alert_id} className="py-3 first:pt-0">
                       <Link to={'/triagem?patient_id=' + encodeURIComponent(alert.patient_id)} className="font-mono text-xs text-sc-cyan hover:underline">{alert.patient_id}</Link>
                       <p className="mt-1 text-sm">{alert.summary}</p>
-                      <p className="mt-1 text-xs text-sc-muted">{alert.priority} · {alert.status} · {formatDateTime(alert.created_at_utc)}</p>
+                      <p className="mt-1 text-xs text-sc-muted">{PRIORITY_LABELS[alert.priority] ?? alert.priority} · {STATUS_LABELS[alert.status] ?? alert.status} · {formatDateTime(alert.created_at_utc)}</p>
                     </li>
                   ))}
                 </ul>
