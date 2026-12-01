@@ -52,15 +52,21 @@ export function PatientRecordPage() {
   }, [patientId, deviceId, metric, fromDate, toDate, page])
 
   useEffect(() => {
-    if (params.get('patient_id')) void load()
-  // A URL changes when the user follows a patient link; the form is controlled locally afterwards.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    const patient = params.get('patient_id')
+    const device = params.get('device_id')
+    if (patient) setPatientId(patient)
+    if (device) setDeviceId(device)
+    if (patient) setSearched(true)
+  }, [params])
+
+  useEffect(() => {
+    if (searched) void load()
+  }, [load, searched])
 
   return (
     <>
       <PageHeader title="Prontuário de telemetria" description="Histórico de medições recebidas, preservando os tipos, unidades e horários originais do contrato SC-TELEMETRY v1.0." />
-      <form onSubmit={(event) => { event.preventDefault(); setPage(1); void load() }} className="grid gap-3 rounded-2xl border border-sc-border bg-sc-surface p-4 sm:grid-cols-2 xl:grid-cols-5">
+      <form onSubmit={(event) => { event.preventDefault(); setPage(1); setSearched(true) }} className="grid gap-3 rounded-2xl border border-sc-border bg-sc-surface p-4 sm:grid-cols-2 xl:grid-cols-5">
         <label className="grid gap-1.5 text-xs text-sc-secondary xl:col-span-2">Identificador do paciente
           <Input value={patientId} onChange={(event) => setPatientId(event.target.value)} required maxLength={128} placeholder="pat-9921" />
         </label>
@@ -110,7 +116,7 @@ export function PatientRecordPage() {
             </table>
           </div>
           <div className="flex justify-between border-t border-sc-border px-4 py-3">
-            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1).valueOf()}>Anterior</Button>
+            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Anterior</Button>
             <Button size="sm" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Próxima</Button>
           </div>
         </section>
