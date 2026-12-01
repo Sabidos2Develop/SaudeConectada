@@ -234,12 +234,12 @@ As migrations 0004 e 0005 cobrem usuários, sessões, concessões, dispositivos,
 
 A migration `0006_incremento_4_devices_analytics` evolui o cadastro existente e adiciona a cardinalidade 1:1 de associações ativas por paciente, o intervalo de recepção do simulador (5/10/30 s) e o índice para consultar a última telemetria recebida na associação atual. Migrations anteriores permanecem imutáveis.
 
-Rotas de dispositivos (somente `administrator`):
-- `GET /api/v1/devices?search=&status=&patient_id=&page=&per_page=` — inventário paginado.
-- `GET /api/v1/devices/detail?device_id=...` — detalhe, vínculo atual e estado derivado de recepção.
-- `PUT /api/v1/devices` — atualiza `display_name`, `status` ou `communication_interval_seconds`.
-- `POST /api/v1/devices/assignments` — cria vínculo; `replace_existing=true` encerra vínculos conflitantes e cria novo sem apagar histórico.
-- `POST /api/v1/devices/assignments/end` — encerra associação vigente.
+Rotas de dispositivos:
+- `GET /api/v1/devices?search=&status=&patient_id=&page=&per_page=` — inventário paginado. Administrador consulta inventário completo; profissional/viewer informa `patient_id` e precisa de grant `can_read`, ficando limitado àquele paciente.
+- `GET /api/v1/devices/detail?device_id=...` — detalhe, vínculo atual e estado derivado de recepção. Administrador consulta o cadastro; demais perfis só consultam dispositivos da associação de paciente com grant `can_read`.
+- `PUT /api/v1/devices` — **somente administrador**; atualiza `display_name`, `status` ou `communication_interval_seconds`.
+- `POST /api/v1/devices/assignments` — **somente administrador**; cria vínculo; `replace_existing=true` encerra vínculos conflitantes e cria novo sem apagar histórico.
+- `POST /api/v1/devices/assignments/end` — **somente administrador**; encerra associação vigente.
 
 O estado de comunicação usa `received_at_utc` somente após o `started_at_utc` da associação atual: `awaiting_first_reading`, `updated` ou `no_update`. Não comprova conectividade física nem altera o estado administrativo do dispositivo.
 
