@@ -39,3 +39,17 @@ O runner cria a tabela técnica \`schema_migrations\` quando necessário. Ela ar
 Um ledger antigo sem \`rollback_checksum_sha256\` é atualizado estruturalmente pelo runner, mas as linhas antigas permanecem sem checksum de rollback. O runner falha de forma segura ao encontrá-las; inspecione e reconcilie explicitamente sem preencher automaticamente um hash cuja integridade histórica é desconhecida.
 
 O runner não cria databases nem usuários. Esses recursos são preparados pelo Docker Compose ou por administração do MariaDB.
+
+
+## 0004 — fundação de identidade e segurança (Issue #25)
+
+A migration `0004_create_security_identity` adiciona:
+- usuários e sessões persistidas por hash de token;
+- concessões explícitas de acesso usuário-paciente;
+- cadastro de dispositivos, credenciais armazenadas por hash e histórico de associação a pacientes;
+- chaves de idempotência por dispositivo para a futura ingestão autenticada;
+- eventos de auditoria de segurança.
+
+A migration não altera telemetrias, alertas, pacientes ou contratos existentes. As concessões não têm FK para `patients`, permitindo autorização de histórico por `patient_id` mesmo quando não há perfil cadastral; a nova associação de dispositivo, por sua vez, exige paciente cadastrado. Um dispositivo pode ter somente uma associação ativa, mantendo associações encerradas como histórico.
+
+O rollback 0004 remove somente as oito tabelas novas. A presença dessas tabelas não ativa autenticação: endpoints e adaptadores de identidade serão integrados em etapas seguintes, com QA independente.
