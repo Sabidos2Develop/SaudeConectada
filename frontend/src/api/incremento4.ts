@@ -154,6 +154,35 @@ export type IndicatorResponse = {
   }
 }
 
+export type AlertRule = {
+  rule_id: string
+  version: string
+  name: string
+  description: string
+  metric: Metric
+  value_path: 'systolic' | 'diastolic' | null
+  operator: 'lt' | 'lte' | 'eq' | 'gte' | 'gt' | 'is_true' | 'is_false'
+  threshold: number | boolean
+  unit: string | null
+  min_occurrences: number
+  lookback_seconds: number
+  priority: Priority
+  approval_status: 'draft' | 'approved' | 'rejected'
+  enabled: boolean
+  demo_only: boolean
+  approved_by: string | null
+  approved_at_utc: string | null
+  approval_reference: string | null
+  /** Aprovada e habilitada: é o que o motor executa. */
+  active: boolean
+  sha256: string
+}
+
+export type AlertRuleCatalog = {
+  data: AlertRule[]
+  contract: { name: string; schema_version: string }
+}
+
 function query(values: Record<string, string | number | boolean | null | undefined>): string {
   const params = new URLSearchParams()
   Object.entries(values).forEach(([key, value]) => {
@@ -265,6 +294,10 @@ export function listAlerts(filters: {
   per_page?: number
 }) {
   return apiFetch<Page<AlertRow>>('/api/v1/alerts' + query(filters))
+}
+
+export function listAlertRules() {
+  return apiFetch<AlertRuleCatalog>('/api/v1/alert-rules')
 }
 
 export function getAlertDetail(alertId: string) {

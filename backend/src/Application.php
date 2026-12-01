@@ -23,6 +23,7 @@ use SaudeConectada\Backend\Security\DeviceManagementAccessContextInterface;
 use SaudeConectada\Backend\Security\AnonymousDeviceManagementAccessContext;
 use SaudeConectada\Backend\Security\ReportingAccessContextInterface;
 use SaudeConectada\Backend\Security\AnonymousReportingAccessContext;
+use SaudeConectada\Backend\Alerts\Rules\AlertRuleLoader;
 use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
 use SaudeConectada\Backend\Alerts\Security\AnonymousAlertAccessContext;
 use SaudeConectada\Backend\Controllers\AuthController;
@@ -30,6 +31,7 @@ use SaudeConectada\Backend\Controllers\HealthController;
 use SaudeConectada\Backend\Controllers\AlertListController;
 use SaudeConectada\Backend\Controllers\AlertDetailController;
 use SaudeConectada\Backend\Controllers\AlertReviewController;
+use SaudeConectada\Backend\Controllers\AlertRuleListController;
 use SaudeConectada\Backend\Controllers\PatientCreateController;
 use SaudeConectada\Backend\Controllers\PatientDetailController;
 use SaudeConectada\Backend\Controllers\PatientListController;
@@ -82,7 +84,8 @@ final class Application
         ?ReportingAccessContextInterface $reportingAccessContext = null,
         ?Closure $deviceRepositoryFactory = null,
         ?Closure $dashboardRepositoryFactory = null,
-        ?Closure $indicatorsRepositoryFactory = null
+        ?Closure $indicatorsRepositoryFactory = null,
+        ?Closure $alertRuleLoaderFactory = null
     ) {
         $this->router = new Router();
         $this->corsPolicy = $corsPolicy ?? CorsPolicy::fromEnvironment();
@@ -146,6 +149,12 @@ final class Application
         $this->router->add('GET', '/api/v1/alerts', new AlertListController($alertFactory, $accessContext));
         $this->router->add('GET', '/api/v1/alerts/detail', new AlertDetailController($alertFactory, $accessContext));
         $this->router->add('POST', '/api/v1/alerts/review', new AlertReviewController($alertFactory, $accessContext));
+
+        $ruleLoaderFactory = $alertRuleLoaderFactory ?? static fn (): AlertRuleLoader => new AlertRuleLoader(
+            dirname(__DIR__) . '/config/alert-rules',
+            strtolower(trim((string) (getenv('SAUDE_CONECTADA_APP_ENV') ?: 'production')))
+        );
+        $this->router->add('GET', '/api/v1/alert-rules', new AlertRuleListController($ruleLoaderFactory, $accessContext));
 
         $this->router->add('GET', '/api/v1/patients', new PatientListController($patientFactory, $patientAccess));
         $this->router->add('GET', '/api/v1/patients/detail', new PatientDetailController($patientFactory, $patientAccess));
