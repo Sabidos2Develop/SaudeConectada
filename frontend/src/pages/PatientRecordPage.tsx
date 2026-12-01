@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getTelemetry, METRICS, type Metric, type TelemetryRecord, formatMetricValue } from '../api/incremento4'
 import { EmptyState, ErrorState, LoadingState, formatDateTime, startOfNextUtcDay, startOfUtcDay, todayInput, daysAgoInput } from '../components/ApiStates'
+import { TelemetryTrendCharts } from '../components/TelemetryTrendCharts'
 import { PageHeader } from '../components/PageHeader'
 import { Button } from '../components/ui/button'
 import { Input, Select } from '../components/ui/field'
@@ -93,33 +94,36 @@ export function PatientRecordPage() {
       {searched && !loading && !error && items.length === 0 ? <EmptyState title="Nenhuma medição encontrada no intervalo." /> : null}
 
       {!loading && !error && items.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-sc-border bg-sc-surface">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sc-border px-4 py-3">
-            <h2 className="font-semibold">Medições encontradas</h2>
-            <span className="text-xs text-sc-muted">{total} registros · página {page} de {totalPages}</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="bg-sc-elevated text-xs uppercase tracking-wide text-sc-muted"><tr>
-                <th className="px-4 py-3">Métrica</th><th className="px-4 py-3">Valor</th><th className="px-4 py-3">Dispositivo</th><th className="px-4 py-3">Medição</th><th className="px-4 py-3">Recebimento</th><th className="px-4 py-3">Registro</th>
-              </tr></thead>
-              <tbody className="divide-y divide-sc-border-subtle">
-                {items.map((record) => <tr key={record.id}>
-                  <td className="px-4 py-3">{METRICS.find((item) => item.value === record.metric)?.label ?? record.metric}</td>
-                  <td className="px-4 py-3 font-numeric font-semibold">{formatMetricValue(record.metric, record.value, record.unit)}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{record.device_id}</td>
-                  <td className="px-4 py-3 text-xs">{formatDateTime(record.measured_at)}</td>
-                  <td className="px-4 py-3 text-xs">{formatDateTime(record.received_at)}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{record.id}</td>
-                </tr>)}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex justify-between border-t border-sc-border px-4 py-3">
-            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Anterior</Button>
-            <Button size="sm" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Próxima</Button>
-          </div>
-        </section>
+        <>
+          <TelemetryTrendCharts records={items} />
+          <section className="overflow-hidden rounded-2xl border border-sc-border bg-sc-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sc-border px-4 py-3">
+              <h2 className="font-semibold">Medições encontradas</h2>
+              <span className="text-xs text-sc-muted">{total} registros · página {page} de {totalPages}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-left text-sm">
+                <thead className="bg-sc-elevated text-xs uppercase tracking-wide text-sc-muted"><tr>
+                  <th className="px-4 py-3">Métrica</th><th className="px-4 py-3">Valor</th><th className="px-4 py-3">Dispositivo</th><th className="px-4 py-3">Medição</th><th className="px-4 py-3">Recebimento</th><th className="px-4 py-3">Registro</th>
+                </tr></thead>
+                <tbody className="divide-y divide-sc-border-subtle">
+                  {items.map((record) => <tr key={record.id}>
+                    <td className="px-4 py-3">{METRICS.find((item) => item.value === record.metric)?.label ?? record.metric}</td>
+                    <td className="px-4 py-3 font-numeric font-semibold">{formatMetricValue(record.metric, record.value, record.unit)}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{record.device_id}</td>
+                    <td className="px-4 py-3 text-xs">{formatDateTime(record.measured_at)}</td>
+                    <td className="px-4 py-3 text-xs">{formatDateTime(record.received_at)}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{record.id}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-between border-t border-sc-border px-4 py-3">
+              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Anterior</Button>
+              <Button size="sm" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Próxima</Button>
+            </div>
+          </section>
+        </>
       )}
       <div className="flex flex-wrap gap-3 text-sm">
         {patientId && <Link className="text-sc-cyan hover:underline" to={'/pacientes'}>Voltar à lista de pacientes</Link>}
