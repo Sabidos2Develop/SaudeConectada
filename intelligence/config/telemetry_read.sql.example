@@ -1,0 +1,21 @@
+-- MODELO NÃO EXECUTÁVEL: substituir os marcadores após o schema MariaDB do
+-- Incremento 2 ser aprovado. Não inventar nomes de tabelas/colunas.
+-- A consulta deve retornar os aliases canônicos e usar parâmetros vinculados
+-- :patient_id, :from_ts e :to_ts. O filtro por paciente reduz a leitura ao
+-- escopo solicitado pelo backend.
+-- Para blood_pressure, value deve retornar JSON com systolic e diastolic.
+-- Para métricas escalares, value deve ser numérico; eventos, booleanos.
+
+SELECT
+    <id_da_medicao> AS measurement_id,
+    <id_do_paciente> AS patient_id,
+    <id_do_dispositivo> AS device_id,
+    <codigo_da_metrica> AS metric,
+    <valor_tipado_ou_json> AS value,
+    <unidade> AS unit,
+    <timestamp_utc_da_medicao> AS `timestamp`
+FROM <tabela_de_telemetria>
+WHERE <id_do_paciente> = :patient_id
+  AND <timestamp_utc_da_medicao> >= :from_ts
+  AND <timestamp_utc_da_medicao> < :to_ts
+ORDER BY <timestamp_utc_da_medicao>, <id_da_medicao>;
