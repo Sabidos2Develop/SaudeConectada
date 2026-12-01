@@ -117,6 +117,25 @@ try {
     }
     issue6164Expect($invalidIntervalRejected, 'Constraint MariaDB deve permitir somente 5, 10 ou 30 segundos.');
 
+    // Verify administrative metadata updates are committed and returned consistently.
+    $updatedDevice = $assignmentRepository->updateDevice($deviceOne, [
+        'display_name' => 'SmartBand Sintética A Atualizada',
+        'communication_interval_seconds' => 30,
+    ], $grantorId);
+    issue6164Expect($updatedDevice['display_name'] === 'SmartBand Sintética A Atualizada', 'Atualização deve devolver display_name persistido.');
+    issue6164Expect($updatedDevice['communication_interval_seconds'] === 30, 'Atualização deve devolver intervalo persistido.');
+
+    // Inactive devices cannot be assigned; re-enable before the normal flow.
+    $assignmentRepository->updateDevice($deviceOne, ['status' => 'inactive'], $grantorId);
+    $inactiveAssignmentRejected = false;
+    try {
+        $assignmentRepository->assignDevice($deviceOne, $patientOne, $grantorId, false);
+    } catch (DeviceAssignmentConflictException) {
+        $inactiveAssignmentRejected = true;
+    }
+    issue6164Expect($inactiveAssignmentRejected, 'Dispositivo inativo não pode receber associação.');
+    $assignmentRepository->updateDevice($deviceOne, ['status' => 'active'], $grantorId);
+
     // Start with two valid active assignments, one per patient/device.
     $first = $assignmentRepository->assignDevice($deviceOne, $patientOne, $grantorId, false);
     $second = $assignmentRepository->assignDevice($deviceTwo, $patientTwo, $grantorId, false);
