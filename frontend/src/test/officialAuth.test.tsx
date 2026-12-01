@@ -76,7 +76,22 @@ describe('adaptador oficial: login', () => {
 
     expect(session.user).toEqual({ id: 'user-123', displayName: 'Profissional Sintético', role: 'health_professional' })
     expect(session.permissions).toContain('alerts.review')
+    expect(session.permissions).toContain('devices.read')
+    expect(session.permissions).toContain('indicators.read')
     expect(session.permissions).not.toContain('patients.manage')
+  })
+
+  it('permite ao administrador gerenciar cadastro mínimo e inventário, sem conceder revisão clínica', async () => {
+    mockServer({
+      'POST /api/v1/auth/login': () => json(200, {
+        data: { user: { ...user, role: 'administrator' }, csrf_token: CSRF },
+      }),
+    })
+    const session = await createOfficialAdapter().signIn({ email: 'admin@example.org', password: SYNTHETIC_PASSWORD })
+
+    expect(session.permissions).toContain('patients.manage')
+    expect(session.permissions).toContain('devices.manage')
+    expect(session.permissions).not.toContain('alerts.review')
   })
 
   it('não concede permissão de interface quando o papel é desconhecido', async () => {
