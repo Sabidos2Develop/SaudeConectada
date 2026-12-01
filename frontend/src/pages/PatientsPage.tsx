@@ -161,6 +161,7 @@ export function PatientsPage() {
                   <td className="px-4 py-3"><Badge variant={patient.status === 'active' ? 'success' : 'neutral'}>{patient.status === 'active' ? 'Ativo' : 'Inativo'}</Badge></td>
                   <td className="px-4 py-3 text-xs text-sc-muted">{formatDateTime(patient.updated_at)}</td>
                   <td className="px-4 py-3"><div className="flex flex-wrap gap-2">
+                    <Link className="text-xs font-semibold text-sc-cyan hover:underline" to={'/pacientes/' + encodeURIComponent(patient.patient_id)}>Perfil</Link>
                     <Link className="text-xs font-semibold text-sc-cyan hover:underline" to={'/prontuario?patient_id=' + encodeURIComponent(patient.patient_id)}>Histórico</Link>
                     <Link className="text-xs font-semibold text-sc-cyan hover:underline" to={'/dispositivos?patient_id=' + encodeURIComponent(patient.patient_id)}>SmartBand</Link>
                     {canManage && <button className="text-xs font-semibold text-sc-secondary hover:text-sc-primary" onClick={() => beginEdit(patient)}>Editar</button>}
