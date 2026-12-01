@@ -85,7 +85,19 @@ O endpoint é:
 POST /api/v1/telemetry
 Content-Type: application/json
 Accept: application/json
+Authorization: Bearer <device-token>
 ```
+
+A identidade do dispositivo é independente da sessão de usuário. O token opaco contém 256 bits aleatórios, é armazenado somente como SHA-256 binário e é validado junto ao cadastro ativo de `devices` e à associação ativa `device_patient_assignments` para o mesmo `device_id` e `patient_id`. Credencial ausente, expirada, revogada, de outro dispositivo ou sem associação correspondente recebe HTTP 401. O `device_id` no JSON nunca autentica o remetente.
+
+Provisionamento local/operacional por CLI (segredo exibido uma única vez):
+
+```bash
+php backend/bin/device-credentials.php provision --device-id=smartband-01 --name="SmartBand 01" --label=primary --expires-days=90
+php backend/bin/device-credentials.php revoke --credential-id=1
+```
+
+O comando `provision` cria o cadastro, quando ainda não existe, e uma credencial com expiração padrão de 90 dias (configurável entre 1 e 365). O dispositivo também precisa ter uma associação ativa com o paciente antes de enviar medições. Para rotacionar, provisione a nova credencial, atualize o segredo no dispositivo, valide um envio e revogue a credencial antiga. Nunca registre nem versione o token. O simulador de navegador recebe um segredo sintético por campo de runtime e não o persiste; não use esse mecanismo para dispositivos de produção.
 
 O backend valida o objeto SC-TELEMETRY v1.0 antes de chamar o repository PDO. A gravação usa statement preparado e transação; o status `201 Created` e `persisted: true` só são retornados depois que `PDO::commit()` confirma o registro. O identificador interno `record_id` é serializado como string decimal.
 
@@ -167,11 +179,56 @@ O fluxo local completo — SmartBand → telemetria persistida → processamento
 
 ## Segurança e limites
 
-- O banco deve permanecer em ambiente local/controlado.
-- Autenticação/autorização de dispositivo, HTTPS publicado, rate limiting e controles pré-publicação continuam na Issue #25.
-- CORS não autentica dispositivos.
-- Não embutir segredo no simulador.
-- Não usar dados pessoais reais.
-- Não aplicar limites clínicos, diagnósticos ou decisões automáticas.
-- A consulta histórica de telemetria está disponível em `GET /api/v1/telemetry`; sua autorização por paciente e os controles de publicação continuam vinculados à Issue #25.
-- A API de alertas permanece restrita a ambiente local/controlado enquanto o mecanismo de autenticação/autorização da Issue #25 não estiver integrado.
+- `POST /api/v1/telemetry` exige Bearer token individual, dispositivo ativo e associação ativa ao paciente do payload.
+- Histórico, alertas, evidências e revisão humana exigem sessão e concessões explícitas por paciente.
+- O corpo HTTP é limitado a 1 MiB; PHP e MariaDB têm timeouts configuráveis.
+- Login e ingestão usam rate limiting persistente por HMAC, sem armazenar IP/login em texto puro na tabela.
+- Todo POST de telemetria exige `Idempotency-Key`; retry idêntico retorna o mesmo registro, payload diferente com a mesma chave retorna HTTP 409.
+- Timestamp mais de cinco minutos no futuro é recusado; a idade máxima offline é configurável e obrigatória em produção.
+- Produção exige HTTPS reconhecido pelo servidor e allowlist CORS com origens HTTPS explícitas.
+- Consulte [guia de hardening e implantação](../docs/deployment/security-hardening.md). CI local não substitui a validação de TLS no ambiente publicado.
+- O escopo atual é exclusivamente local: `composer run serve` vincula a API a `127.0.0.1:8080`, o simulador a `127.0.0.1:5500` e o Compose vincula MariaDB a `127.0.0.1:3307`. Mantenha esses binds no loopback; não use `0.0.0.0`, encaminhamento de portas ou exposição na LAN/Internet. HTTP em loopback é adequado ao desenvolvimento local; TLS público não faz parte deste escopo. Todos os dados atuais são sintéticos.
+
+## Cadastro de pacientes — Issue #60
+
+O cadastro mínimo é disponibilizado pelas rotas:
+- \`GET /api/v1/patients?search=&status=&page=&per_page=\`
+- \`GET /api/v1/patients/detail?patient_id=...\`
+- \`POST /api/v1/patients\` com \`patient_id\` e \`display_name\`
+- \`PUT /api/v1/patients\` com \`patient_id\`, \`display_name\` e \`status\`
+
+Novos perfis começam como \`active\`; os únicos estados são \`active\` e \`inactive\`. A inativação é administrativa, reversível e não remove histórico. \`created_at\` e \`updated_at\` são gerados pelo servidor em UTC. Não são aceitos dados pessoais/clínicos adicionais nem timestamps enviados pelo cliente.
+
+O contexto padrão \`AnonymousPatientAccessContext\` nega acesso anônimo. A aplicação deve injetar contexto autenticado e escopo server-side por paciente após a conclusão da Issue #25. A implementação local e seus testes usam apenas dados sintéticos; não reutilize fixtures de demonstração como autenticação do produto.
+
+A migration 0003 cria \`patients\` sem FKs para \`telemetry_records\` ou \`alerts\`. IDs históricos continuam consultáveis mesmo sem perfil. Execute \`php backend/bin/migrate.php up\` para aplicar; o rollback 0003 remove somente \`patients\`. Consulte [contrato HTTP de pacientes](../docs/api/patient-http-api-v1.md).
+
+
+## Segurança transversal — Issue #25
+
+As migrations 0004 e 0005 cobrem usuários, sessões, concessões, dispositivos, credenciais, associações, idempotência, auditoria e rate limiting. Tokens brutos não são persistidos.
+
+### Usuários e autorização
+- Sessões stateful com cookie HttpOnly, CSRF, expiração idle de 30 minutos e absoluta de 12 horas.
+- Contas são provisionadas por CLI; não há cadastro público.
+- Os papéis administrator, health_professional e viewer têm permissões distintas; acesso clínico depende de concessão explícita por paciente.
+- Histórico, listagem/detalhe/evidências de alertas e revisão humana aplicam escopo server-side.
+
+### SmartBands e ingestão
+- O POST exige `Authorization: Bearer <device-token>` e `Idempotency-Key`.
+- Provisionamento e revogação via `backend/bin/device-credentials.php`; token tem 256 bits aleatórios e somente SHA-256 binário é armazenado.
+- O dispositivo precisa estar ativo e associado ao mesmo paciente do payload.
+- Rotação: provisionar credencial nova, atualizar SmartBand, validar POST e revogar a antiga.
+- Simulador recebe token de desenvolvimento em runtime e preserva uma leitura/chave pendente apenas em memória durante retry.
+
+### Limites operacionais
+- Gere independentemente `SAUDE_CONECTADA_AUTH_CSRF_KEY` e `SAUDE_CONECTADA_AUTH_RATE_LIMIT_KEY` (32 bytes aleatórios, 64 hex). Não reutilize nem versione segredos.
+- Login: 5 tentativas por identificador e 30 por IP peer em 15 min; bloqueio por 15 min.
+- Ingestão: 120 envios por minuto/dispositivo; bloqueio de 60 s. Rate limiter falha fechado.
+- Corpo máximo 1 MiB; timeout PHP padrão 30 s (faixa 5–60); timeout MariaDB padrão 10 s (faixa 1–60).
+- Timestamps até cinco minutos no futuro. `SAUDE_CONECTADA_TELEMETRY_MAX_AGE_SECONDS` define idade offline de 60 s a 365 dias e é obrigatório em produção. O valor no `.env.example` é ilustrativo; a equipe IoT deve confirmar o prazo segundo a fila/retentativa do dispositivo.
+- Retenção de idempotência acompanha a idade offline + um dia, mínimo sete dias.
+- Em produção, `SAUDE_CONECTADA_APP_ENV=production`, chaves reais e allowlist com origens HTTPS exatas são obrigatórios.
+
+### Gate de publicação
+O CI valida código e MariaDB com dados sintéticos. O repositório não contém deployment/staging público configurado. A Issue #25 só poderá ser encerrada após instalação do proxy/TLS, configuração real de secrets e execução registrada do checklist em [security-hardening.md](../docs/deployment/security-hardening.md).

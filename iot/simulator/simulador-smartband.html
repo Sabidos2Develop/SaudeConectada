@@ -12,6 +12,7 @@
 <section class="card"><h2>Dispositivo e medição</h2>
 <label for="deviceId">ID único da SmartBand</label><input id="deviceId" value="smartband-01" readonly>
 <label for="patientId">ID anonimizado do paciente</label><input id="patientId" value="pat-9921" aria-describedby="patientIdHelp" aria-invalid="false"><span id="patientIdHelp" class="muted field-hint" aria-live="polite"></span>
+<label for="deviceToken">Credencial Bearer da SmartBand (somente desenvolvimento)</label><input id="deviceToken" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui o segredo provisionado no backend"><span class="muted field-hint">O segredo fica apenas na memória desta página; não é incluído no HTML nem salvo no navegador.</span>
 <label for="metric">Sensor / métrica</label><select id="metric">
 <option value="spo2">Oxigenação (SpO2)</option><option value="heart_rate">Frequência cardíaca</option><option value="temperature">Temperatura</option><option value="blood_pressure">Pressão arterial</option><option value="fall_sensor">Sensor de queda</option><option value="panic_button">Botão de auxílio</option></select>
 <label for="value">Valor</label><input id="value" value="98">
@@ -30,6 +31,7 @@ const MAX_IDENTIFIER_LENGTH=128;
 const metrics=['spo2','heart_rate','temperature','blood_pressure','fall_sensor','panic_button'];
 const defaults={spo2:'98',heart_rate:'85',temperature:'36.5',blood_pressure:'120/80',fall_sensor:'false',panic_button:'false'};
 let timer=null,index=0,running=false;
+let pendingDelivery=null; // keeps one uncertain send and its key only in page memory.
 const $=id=>document.getElementById(id);
 function validateIdentifier(field,value){
  if(typeof value!=='string')throw Error(field+' deve ser uma string.');
@@ -65,11 +67,39 @@ function buildPayload(){
  return p;
 }
 function render(){try{$('payload').textContent=JSON.stringify(buildPayload(),null,2)}catch(e){$('payload').textContent='Payload inválido: '+e.message}}
-async function send(){let p;try{p=buildPayload()}catch(e){log(e.message,'error');render();return}
+function newIdempotencyKey(){
+ const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);
+ return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function send(){
  const url=$('endpoint').value.trim();if(!url){log('Informe o endpoint da API.','error');return}
- $('payload').textContent=JSON.stringify(p,null,2);log('POST '+url+' — '+p.metric);
- try{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(p)});const body=await res.text();if(!res.ok){log('API respondeu HTTP '+res.status+': '+body,'error');return}log('Resposta HTTP '+res.status+': '+(body||'sem corpo de resposta'),'success')}
- catch(e){log('Falha de rede/CORS: '+e.message+'. Verifique API, URL e CORS.','error')}
+ const deviceToken=$('deviceToken').value.trim();if(!/^[a-f0-9]{64}$/.test(deviceToken)){log('Informe uma credencial de desenvolvimento válida (64 caracteres hexadecimais).','error');return}
+ try{
+  if(pendingDelivery===null){pendingDelivery={key:newIdempotencyKey(),body:JSON.stringify(buildPayload())}}
+ }catch(e){log(e.message,'error');render();return}
+ const payload=JSON.parse(pendingDelivery.body);
+ $('payload').textContent=JSON.stringify(payload,null,2);
+ log('POST '+url+' — '+payload.metric+' (chave de retry preservada)');
+ try{
+  const res=await fetch(url,{method:'POST',headers:{
+   'Content-Type':'application/json','Accept':'application/json',
+   'Authorization':'Bearer '+deviceToken,'Idempotency-Key':pendingDelivery.key
+  },body:pendingDelivery.body});
+  const body=await res.text();
+  if(res.ok){
+   log('Resposta HTTP '+res.status+': '+(body||'sem corpo de resposta'),'success');
+   pendingDelivery=null;
+   return;
+  }
+  if(res.status===429||res.status>=500||res.status===401||res.status===403){
+   log('API respondeu HTTP '+res.status+'; payload e chave foram preservados para nova tentativa: '+body,'error');
+   return;
+  }
+  log('API respondeu HTTP '+res.status+'; evento pendente descartado: '+body,'error');
+  pendingDelivery=null;
+ }catch(e){
+  log('Falha de rede/CORS: '+e.message+'. Payload e Idempotency-Key continuam em memória para retry.','error');
+ }
 }
 function setMetric(metric){$('metric').value=metric;$('value').value=defaults[metric];render()}
 $('metric').addEventListener('change',()=>{$('value').value=defaults[$('metric').value];render()});

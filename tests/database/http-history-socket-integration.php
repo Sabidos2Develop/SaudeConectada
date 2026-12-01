@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SaudeConectada\Backend\Database\PdoConnectionFactory;
 use SaudeConectada\Backend\Persistence\Telemetry\PdoTelemetryRepository;
+use SaudeConectada\Backend\Security\UserSessionService;
 
 require dirname(__DIR__, 2) . '/backend/vendor/autoload.php';
 
@@ -15,14 +16,19 @@ function expectHistorySocket(bool $condition, string $message): void
 }
 
 /** @return array{status:int,headers:list<string>,body:array<string,mixed>} */
-function historyHttpGet(string $url): array
+function historyHttpGet(string $url, ?string $sessionToken = null): array
 {
+    $headers = "Accept: application/json\r\n";
+    if ($sessionToken !== null) {
+        $cookieName = (new UserSessionService())->cookieName();
+        $headers .= 'Cookie: ' . $cookieName . '=' . $sessionToken . "\r\n";
+    }
     $context = stream_context_create([
         'http' => [
             'method' => 'GET',
             'timeout' => 5,
             'ignore_errors' => true,
-            'header' => "Accept: application/json\r\n",
+            'header' => $headers,
         ],
     ]);
     $raw = file_get_contents($url, false, $context);
@@ -51,6 +57,9 @@ $deviceId = 'qa-history-socket-' . $token;
 $patientMetrics = 'qa-history-six-' . $token;
 $patientBounds = 'qa-history-bounds-' . $token;
 $patientPages = 'qa-history-pages-' . $token;
+$userId = 'qa-history-user-' . $token;
+$grantorId = 'qa-history-admin-' . $token;
+$sessionToken = bin2hex(random_bytes(32));
 $receivedAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
 $idsByPatient = [$patientMetrics => [], $patientBounds => [], $patientPages => []];
 
@@ -75,6 +84,47 @@ $insert = static function (
 };
 
 try {
+    $insertUser = $pdo->prepare(
+        'INSERT INTO users (user_id, login_identifier, display_name, password_hash, role, status, created_at_utc, updated_at_utc)
+         VALUES (:user_id, :login_identifier, :display_name, :password_hash, :role, \'active\', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+    );
+    foreach ([
+        [$userId, 'qa-history-user-' . $token, 'QA History User', 'health_professional'],
+        [$grantorId, 'qa-history-admin-' . $token, 'QA History Admin', 'administrator'],
+    ] as [$id, $login, $name, $role]) {
+        $insertUser->execute([
+            'user_id' => $id, 'login_identifier' => $login, 'display_name' => $name,
+            'password_hash' => password_hash('synthetic-only-password', PASSWORD_DEFAULT), 'role' => $role,
+        ]);
+    }
+    $session = $pdo->prepare(
+        'INSERT INTO user_sessions
+            (session_token_hash, user_id, created_at_utc, last_activity_at_utc, idle_expires_at_utc, absolute_expires_at_utc)
+         VALUES (:token_hash, :user_id, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6),
+            DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE), DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 12 HOUR))'
+    );
+    $session->bindValue(':token_hash', hash('sha256', $sessionToken, true), PDO::PARAM_LOB);
+    $session->bindValue(':user_id', $userId, PDO::PARAM_STR);
+    $session->execute();
+    $grant = $pdo->prepare(
+        'INSERT INTO user_patient_access
+            (user_id, patient_id, can_read, can_review_alerts, can_manage_patient, is_active,
+             granted_by_user_id, created_at_utc, updated_at_utc)
+         VALUES (:user_id, :patient_id, 1, 0, 0, 1, :grantor, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
+    );
+    foreach ([$patientMetrics, $patientBounds, $patientPages] as $patientId) {
+        $grant->execute(['user_id' => $userId, 'patient_id' => $patientId, 'grantor' => $grantorId]);
+    }
+
+    $anonymousProbe = historyHttpGet(
+        rtrim($baseUrl, '/') . '/api/v1/telemetry?' . http_build_query([
+            'patient_id' => $patientMetrics,
+            'from' => '2026-11-17T00:00:00Z',
+            'to' => '2026-11-18T00:00:00Z',
+        ], '', '&', PHP_QUERY_RFC3986)
+    );
+    expectHistorySocket($anonymousProbe['status'] === 401, 'Histórico real por socket deve negar sessão ausente.');
+
     $metricFixtures = [
         ['spo2', '98', '%', 98],
         ['heart_rate', '72', 'bpm', 72],
@@ -98,10 +148,11 @@ try {
         $tieIds[] = $insert($patientPages, 'heart_rate', (string) (60 + $i), 'bpm', '2026-11-17 17:48:30.000000');
     }
 
-    $query = static function (array $params) use ($baseUrl): array {
+    $query = static function (array $params) use ($baseUrl, $sessionToken): array {
         return historyHttpGet(
             rtrim($baseUrl, '/') . '/api/v1/telemetry?' .
-            http_build_query($params, '', '&', PHP_QUERY_RFC3986)
+            http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+            $sessionToken
         );
     };
     $common = [
@@ -141,7 +192,7 @@ try {
     expectHistorySocket(($pageFour['body']['data'] ?? null) === [], 'Página além da última deve ser vazia.');
 
     $patientInjection = $query($common + ['patient_id' => "' OR 1=1 --"]);
-    expectHistorySocket($patientInjection['status'] === 200 && ($patientInjection['body']['data'] ?? null) === [], 'Payload no patient_id deve permanecer valor literal sem expor outros pacientes.');
+    expectHistorySocket($patientInjection['status'] === 403, 'Tentativa de consultar paciente sem concessão deve ser negada via HTTP real.');
 
     $metricInjection = $query($common + ['patient_id' => $patientMetrics, 'metric' => "spo2' OR '1'='1"]);
     expectHistorySocket($metricInjection['status'] === 400, 'Payload SQL em metric deve ser rejeitado com HTTP 400.');
@@ -159,4 +210,8 @@ try {
 } finally {
     $cleanup = $pdo->prepare('DELETE FROM telemetry_records WHERE device_id = :device_id');
     $cleanup->execute([':device_id' => $deviceId]);
+    $pdo->prepare('DELETE FROM user_patient_access WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+    $pdo->prepare('DELETE FROM user_sessions WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+    $pdo->prepare('DELETE FROM users WHERE user_id IN (:user_id, :grantor_id)')
+        ->execute(['user_id' => $userId, 'grantor_id' => $grantorId]);
 }

@@ -6,9 +6,13 @@ namespace SaudeConectada\Backend\Http;
 
 final class Request
 {
+    public const MAX_REQUEST_BODY_BYTES = 1048576;
     private string $method;
     private string $path;
     private string $body;
+    private bool $bodyTooLarge;
+    private bool $secureTransport;
+    private ?string $remoteAddress;
     private bool $queryStringValid;
     /** @var array<string, list<string>> */
     private array $queryParameters;
@@ -23,7 +27,10 @@ final class Request
         string $method,
         string $path,
         string $body = '',
-        array $headers = []
+        array $headers = [],
+        bool $bodyTooLarge = false,
+        ?bool $secureTransport = null,
+        ?string $remoteAddress = null
     ) {
         $query = parse_url($path, PHP_URL_QUERY);
         $queryStringValid = true;
@@ -35,13 +42,25 @@ final class Request
         $this->method = strtoupper($method);
         $this->path = self::normalisePath($path);
         $this->body = $body;
+        $this->bodyTooLarge = $bodyTooLarge || strlen($body) > self::MAX_REQUEST_BODY_BYTES;
+        $this->secureTransport = $secureTransport ?? (
+            (isset($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) === 'on')
+            || (isset($_SERVER['SERVER_PORT']) && (string) $_SERVER['SERVER_PORT'] === '443')
+        );
         $this->headers = $headers;
+        $this->remoteAddress = $remoteAddress !== null && filter_var($remoteAddress, FILTER_VALIDATE_IP) !== false ? $remoteAddress : null;
     }
 
     public static function fromGlobals(): self
     {
         $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
-        $body = file_get_contents('php://input');
+        $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
+        $declaredTooLarge = is_string($contentLength)
+            && ctype_digit($contentLength)
+            && (float) $contentLength > self::MAX_REQUEST_BODY_BYTES;
+        $body = $declaredTooLarge
+            ? ''
+            : file_get_contents('php://input', false, null, 0, self::MAX_REQUEST_BODY_BYTES + 1);
 
         $headers = [];
         if (function_exists('getallheaders')) {
@@ -53,6 +72,11 @@ final class Request
                     }
                 }
             }
+        }
+
+        // Some SAPIs expose cookies only through HTTP_COOKIE.
+        if (isset($_SERVER['HTTP_COOKIE']) && is_string($_SERVER['HTTP_COOKIE'])) {
+            $headers['Cookie'] = $_SERVER['HTTP_COOKIE'];
         }
 
         // CONTENT_TYPE may be absent from getallheaders() in some SAPIs.
@@ -68,7 +92,10 @@ final class Request
             $_SERVER['REQUEST_METHOD'] ?? 'GET',
             is_string($requestUri) && $requestUri !== '' ? $requestUri : '/',
             $body === false ? '' : $body,
-            $headers
+            $headers,
+            $declaredTooLarge,
+            null,
+            isset($_SERVER['REMOTE_ADDR']) && is_string($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : null
         );
     }
 
@@ -85,6 +112,22 @@ final class Request
     public function body(): string
     {
         return $this->body;
+    }
+
+    public function bodyIsTooLarge(): bool
+    {
+        return $this->bodyTooLarge;
+    }
+
+    public function isSecureTransport(): bool
+    {
+        return $this->secureTransport;
+    }
+
+    /** Direct peer address from the web server; never trusts X-Forwarded-For. */
+    public function remoteAddress(): ?string
+    {
+        return $this->remoteAddress;
     }
 
     /**
@@ -150,7 +193,10 @@ final class Request
             if (
                 preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/D', $name) !== 1
                 || preg_match('//u', $value) !== 1
-                || preg_match('/[\x00-\x1F\x7F]/u', $value) === 1
+                // SC-TELEMETRY v1.0 accepts opaque patient identifiers,
+                // including whitespace/control characters; controllers validate
+                // their own parameter contracts and must preserve this value.
+                || ($name !== 'patient_id' && preg_match('/[\x00-\x1F\x7F]/u', $value) === 1)
             ) {
                 $valid = false;
                 return [];

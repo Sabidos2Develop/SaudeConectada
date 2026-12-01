@@ -3,9 +3,13 @@
 declare(strict_types=1);
 
 use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
+use SaudeConectada\Backend\Security\DeviceCredentialAuthenticatorInterface;
 use SaudeConectada\Backend\Http\CorsPolicy;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
+use SaudeConectada\Backend\Persistence\Telemetry\IdempotentTelemetryRepositoryInterface;
+use SaudeConectada\Backend\Security\RateLimiterInterface;
 
 require dirname(__DIR__) . '/backend/vendor/autoload.php';
 
@@ -16,13 +20,39 @@ function expectCors(bool $condition, string $message): void
     }
 }
 
-final class CorsTestTelemetryRepository implements TelemetryRepositoryInterface
+final class CorsTestAccessContext implements AlertAccessContextInterface
+{
+    public function authenticatedActorId(): ?string { return 'cors-test-user'; }
+    public function canAccessPatient(string $patientId): bool { return $patientId === 'pat-9921'; }
+    public function canReviewAlerts(string $patientId): bool { return false; }
+}
+
+final class CorsTestDeviceAuthenticator implements DeviceCredentialAuthenticatorInterface
+{
+    public function authorize(Request $request, string $deviceId, string $patientId): bool
+    {
+        return $request->header('Authorization') === 'Bearer ' . str_repeat('b', 64)
+            && $deviceId === 'smartband-01' && $patientId === 'pat-9921';
+    }
+}
+
+final class CorsTestRateLimiter implements RateLimiterInterface
+{
+    public function consume(string $bucket, string $subject, int $maximumAttempts, int $windowSeconds, int $blockSeconds): bool { return true; }
+}
+
+final class CorsTestTelemetryRepository implements IdempotentTelemetryRepositoryInterface
 {
     private int $nextId = 1;
 
     public function persist(array $record): string
     {
         return (string) $this->nextId++;
+    }
+
+    public function persistIdempotently(array $record, string $idempotencyKey, string $requestHash, int $ttlSeconds): array
+    {
+        return ['record_id' => $this->persist($record), 'received_at' => str_replace(' ', 'T', $record['received_at_utc']) . 'Z', 'replayed' => false];
     }
 
     public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
@@ -33,7 +63,10 @@ final class CorsTestTelemetryRepository implements TelemetryRepositoryInterface
 
 $allowedOrigin = 'http://127.0.0.1:5500';
 $repository = new CorsTestTelemetryRepository();
-$application = new Application(new CorsPolicy([$allowedOrigin]), $repository);
+$deviceAuthenticator = new CorsTestDeviceAuthenticator();
+$accessContext = new CorsTestAccessContext();
+$rateLimiter = new CorsTestRateLimiter();
+$application = new Application(new CorsPolicy([$allowedOrigin]), $repository, alertAccessContext: $accessContext, deviceAuthenticator: $deviceAuthenticator, rateLimiter: $rateLimiter);
 $payload = [
     'schema_version' => '1.0',
     'device_id' => 'smartband-01',
@@ -54,14 +87,15 @@ $preflight = $application->handle(new Request(
     [
         'Origin' => $allowedOrigin,
         'Access-Control-Request-Method' => 'POST',
-        'Access-Control-Request-Headers' => 'content-type, accept',
+        'Access-Control-Request-Headers' => 'content-type, accept, authorization, idempotency-key',
     ]
 ));
 expectCors($preflight->statusCode() === 204, 'Preflight permitido deve retornar HTTP 204.');
 expectCors($preflight->body() === '', 'Resposta preflight não deve ter corpo.');
 expectCors($preflight->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Preflight deve autorizar a origem exata.');
 expectCors($preflight->header('Access-Control-Allow-Methods') === 'GET, POST', 'Preflight deve informar GET e POST.');
-expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept', 'Preflight deve informar os cabeçalhos permitidos.');
+expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept, Authorization, Idempotency-Key, X-CSRF-Token', 'Preflight deve informar os cabeçalhos permitidos.');
+expectCors($preflight->header('Access-Control-Allow-Credentials') === 'true', 'CORS deve habilitar credenciais somente para origem permitida.');
 expectCors($preflight->header('Access-Control-Max-Age') === '600', 'Preflight deve definir cache de curta duração.');
 $tests++;
 
@@ -93,6 +127,7 @@ $allowedGet = $application->handle(new Request(
 expectCors($allowedGet->statusCode() === 200, 'GET válido de origem autorizada deve retornar HTTP 200.');
 expectCors($allowedGet->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Resposta GET deve autorizar a origem exata.');
 expectCors($allowedGet->header('Vary') === 'Origin', 'Resposta GET deve variar pelo cabeçalho Origin.');
+expectCors($allowedGet->header('Access-Control-Allow-Credentials') === 'true', 'Resposta CORS deve permitir credenciais para origem autorizada.');
 $tests++;
 
 // Allowed browser POST receives CORS headers on the actual API response.
@@ -104,6 +139,8 @@ $allowedPost = $application->handle(new Request(
         'Origin' => $allowedOrigin,
         'Content-Type' => 'application/json',
         'Accept' => 'application/json',
+        'Authorization' => 'Bearer ' . str_repeat('b', 64),
+        'Idempotency-Key' => 'cors-browser-post-0001',
     ]
 ));
 expectCors($allowedPost->statusCode() === 201, 'POST válido de origem autorizada deve retornar HTTP 201.');
@@ -206,7 +243,7 @@ $curlLikePost = $application->handle(new Request(
     'POST',
     '/api/v1/telemetry',
     $body,
-    ['Content-Type' => 'application/json']
+    ['Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . str_repeat('b', 64), 'Idempotency-Key' => 'cors-curl-post-0001']
 ));
 expectCors($curlLikePost->statusCode() === 201, 'POST sem Origin deve continuar funcionando.');
 expectCors($curlLikePost->header('Access-Control-Allow-Origin') === null, 'Resposta sem Origin não deve incluir autorização CORS.');
@@ -215,7 +252,7 @@ $tests++;
 // Environment configuration replaces the local development allowlist.
 $previousOrigins = getenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
 putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS=https://frontend.example.org');
-$environmentApplication = new Application(CorsPolicy::fromEnvironment(), $repository);
+$environmentApplication = new Application(CorsPolicy::fromEnvironment(), $repository, alertAccessContext: $accessContext, deviceAuthenticator: $deviceAuthenticator, rateLimiter: $rateLimiter);
 $environmentResponse = $environmentApplication->handle(new Request(
     'POST',
     '/api/v1/telemetry',
@@ -223,6 +260,8 @@ $environmentResponse = $environmentApplication->handle(new Request(
     [
         'Origin' => 'https://frontend.example.org',
         'Content-Type' => 'application/json',
+        'Authorization' => 'Bearer ' . str_repeat('b', 64),
+        'Idempotency-Key' => 'cors-environment-post-0001',
     ]
 ));
 expectCors($environmentResponse->statusCode() === 201, 'Origem configurada por ambiente deve ser aceita.');
@@ -255,6 +294,41 @@ $health = $application->handle(new Request(
     ['Origin' => $blockedOrigin]
 ));
 expectCors($health->statusCode() === 200, 'CORS do endpoint de telemetria não deve alterar /health.');
+$tests++;
+
+
+// Patient CORS is explicit and grants PUT only to the patient collection endpoint.
+$patientPreflight = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/patients',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'PUT',
+        'Access-Control-Request-Headers' => 'content-type',
+    ]
+));
+expectCors($patientPreflight->statusCode() === 204, 'Preflight PUT de pacientes deve ser aceito para origem autorizada.');
+expectCors(
+    $patientPreflight->header('Access-Control-Allow-Methods') === 'GET, POST, PUT',
+    'CORS de pacientes deve expor somente GET, POST e PUT.'
+);
+$tests++;
+
+$telemetryPutPreflight = $application->handle(new Request(
+    'OPTIONS',
+    '/api/v1/telemetry',
+    '',
+    [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'PUT',
+    ]
+));
+expectCors($telemetryPutPreflight->statusCode() === 405, 'PUT não deve ser liberado para telemetria.');
+expectCors(
+    $telemetryPutPreflight->header('Allow') === 'GET, POST, OPTIONS',
+    'CORS de telemetria deve preservar os métodos anteriores.'
+);
 $tests++;
 
 echo 'OK: ' . $tests . " cenários de CORS e preflight.\n";

@@ -25,6 +25,7 @@ final class PdoConnectionFactory
             'SAUDE_CONECTADA_DB_USER' => self::env('SAUDE_CONECTADA_DB_USER'),
             'SAUDE_CONECTADA_DB_PASSWORD' => $passwordValue === false ? '' : (string) $passwordValue,
             'SAUDE_CONECTADA_DB_CONNECT_TIMEOUT' => self::env('SAUDE_CONECTADA_DB_CONNECT_TIMEOUT', '5'),
+            'SAUDE_CONECTADA_DB_STATEMENT_TIMEOUT_SECONDS' => self::env('SAUDE_CONECTADA_DB_STATEMENT_TIMEOUT_SECONDS', '10'),
         ];
 
         self::validateEnvironment($settings);
@@ -49,6 +50,7 @@ final class PdoConnectionFactory
                 ]
             );
             $pdo->exec("SET SESSION time_zone = '+00:00'");
+            $pdo->exec('SET SESSION max_statement_time = ' . (int) $settings['SAUDE_CONECTADA_DB_STATEMENT_TIMEOUT_SECONDS']);
 
             return $pdo;
         } catch (PDOException $exception) {
@@ -100,6 +102,10 @@ final class PdoConnectionFactory
         $timeout = $settings['SAUDE_CONECTADA_DB_CONNECT_TIMEOUT'] ?? '';
         if (!ctype_digit($timeout) || (int) $timeout < 1 || (int) $timeout > 60) {
             throw new RuntimeException('SAUDE_CONECTADA_DB_CONNECT_TIMEOUT deve estar entre 1 e 60 segundos.');
+        }
+        $statementTimeout = $settings['SAUDE_CONECTADA_DB_STATEMENT_TIMEOUT_SECONDS'] ?? '10';
+        if (!ctype_digit($statementTimeout) || (int) $statementTimeout < 1 || (int) $statementTimeout > 60) {
+            throw new RuntimeException('SAUDE_CONECTADA_DB_STATEMENT_TIMEOUT_SECONDS deve estar entre 1 e 60 segundos.');
         }
     }
 

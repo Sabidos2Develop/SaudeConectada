@@ -5,14 +5,26 @@ declare(strict_types=1);
 namespace SaudeConectada\Backend\Http;
 
 use InvalidArgumentException;
+use RuntimeException;
 
 final class CorsPolicy
 {
-    private const CORS_PATHS = [
-        '/api/v1/telemetry',
-        '/api/v1/alerts',
-        '/api/v1/alerts/detail',
-        '/api/v1/alerts/review',
+    /**
+     * CORS methods are scoped per route. Credentialed browser requests are
+     * restricted to the exact allowlist; no wildcard origins are accepted.
+     *
+     * @var array<string,list<string>>
+     */
+    private const ROUTE_METHODS_BY_PATH = [
+        '/api/v1/telemetry' => ['GET', 'POST'],
+        '/api/v1/auth/login' => ['POST'],
+        '/api/v1/auth/me' => ['GET'],
+        '/api/v1/auth/logout' => ['POST'],
+        '/api/v1/alerts' => ['GET', 'POST'],
+        '/api/v1/alerts/detail' => ['GET', 'POST'],
+        '/api/v1/alerts/review' => ['GET', 'POST'],
+        '/api/v1/patients' => ['GET', 'POST', 'PUT'],
+        '/api/v1/patients/detail' => ['GET'],
     ];
 
     /** @var list<string> */
@@ -22,26 +34,21 @@ final class CorsPolicy
     ];
 
     /** @var list<string> */
-    private const ALLOWED_METHODS = ['GET', 'POST'];
-
-    /** @var list<string> */
-    private const ROUTE_METHODS = ['GET', 'POST', 'OPTIONS'];
-
-    /** @var list<string> */
-    private const ALLOWED_HEADERS = ['accept', 'content-type'];
+    private const ALLOWED_HEADERS = ['accept', 'authorization', 'content-type', 'idempotency-key', 'x-csrf-token'];
 
     /** @var list<string> */
     private array $allowedOrigins;
+    private bool $requireHttpsOrigins;
 
     /**
      * @param list<string> $allowedOrigins Exact origins only; wildcards are not supported.
      */
-    public function __construct(array $allowedOrigins)
+    public function __construct(array $allowedOrigins, bool $requireHttpsOrigins = false)
     {
         $validatedOrigins = [];
 
         foreach ($allowedOrigins as $origin) {
-            if (!$this->isValidOrigin($origin)) {
+            if (!$this->isValidOrigin($origin) || ($requireHttpsOrigins && !str_starts_with(strtolower($origin), 'https://'))) {
                 throw new InvalidArgumentException('A lista de permissões CORS contém uma origem inválida.');
             }
 
@@ -49,13 +56,18 @@ final class CorsPolicy
         }
 
         $this->allowedOrigins = array_values(array_unique($validatedOrigins));
+        $this->requireHttpsOrigins = $requireHttpsOrigins;
     }
 
     public static function fromEnvironment(): self
     {
         $configuredOrigins = getenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
+        $production = strtolower(trim((string) (getenv('SAUDE_CONECTADA_APP_ENV') ?: ''))) === 'production';
 
         if ($configuredOrigins === false || trim($configuredOrigins) === '') {
+            if ($production) {
+                throw new RuntimeException('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS é obrigatória em produção.');
+            }
             return new self(self::DEFAULT_ALLOWED_ORIGINS);
         }
 
@@ -64,18 +76,18 @@ final class CorsPolicy
             static fn (string $origin): bool => $origin !== ''
         ));
 
-        return new self($origins);
+        if ($production && $origins === []) {
+            throw new RuntimeException('A allowlist CORS de produção não pode estar vazia.');
+        }
+        return new self($origins, $production);
     }
 
     /**
-     * Apply CORS only to the telemetry endpoint. The callback keeps routing
-     * independent from browser-origin policy.
-     *
      * @param callable(Request): Response $next
      */
     public function handle(Request $request, callable $next): Response
     {
-        if (!in_array($request->path(), self::CORS_PATHS, true)) {
+        if (!array_key_exists($request->path(), self::ROUTE_METHODS_BY_PATH)) {
             return $next($request);
         }
 
@@ -84,9 +96,6 @@ final class CorsPolicy
         }
 
         $origin = $request->header('Origin');
-
-        // Non-browser clients such as cURL do not send Origin and keep the
-        // existing HTTP behavior.
         if ($origin === null) {
             return $next($request);
         }
@@ -95,10 +104,9 @@ final class CorsPolicy
             return $this->originNotAllowed();
         }
 
-        $response = $next($request);
-
-        return $response->withHeaders([
+        return $next($request)->withHeaders([
             'Access-Control-Allow-Origin' => $origin,
+            'Access-Control-Allow-Credentials' => 'true',
             'Vary' => 'Origin',
         ]);
     }
@@ -120,6 +128,8 @@ final class CorsPolicy
             return $this->originNotAllowed();
         }
 
+        $allowedMethods = self::ROUTE_METHODS_BY_PATH[$request->path()];
+        $routeMethods = array_merge($allowedMethods, ['OPTIONS']);
         $requestedMethod = $request->header('Access-Control-Request-Method');
 
         if ($requestedMethod === null || trim($requestedMethod) === '') {
@@ -131,19 +141,18 @@ final class CorsPolicy
             ], 400);
         }
 
-        if (!in_array(strtoupper(trim($requestedMethod)), self::ALLOWED_METHODS, true)) {
+        if (!in_array(strtoupper(trim($requestedMethod)), $allowedMethods, true)) {
             return Response::json([
                 'error' => [
                     'code' => 'cors_method_not_allowed',
                     'message' => 'O método solicitado não é permitido para a rota solicitada.',
                 ],
             ], 405, [
-                'Allow' => implode(', ', self::ROUTE_METHODS),
+                'Allow' => implode(', ', $routeMethods),
             ]);
         }
 
         $requestedHeaders = $request->header('Access-Control-Request-Headers') ?? '';
-
         foreach (array_filter(array_map('trim', explode(',', strtolower($requestedHeaders)))) as $header) {
             if (!in_array($header, self::ALLOWED_HEADERS, true)) {
                 return Response::json([
@@ -157,10 +166,11 @@ final class CorsPolicy
 
         return Response::noContent(204, [
             'Access-Control-Allow-Origin' => $origin,
-            'Access-Control-Allow-Methods' => implode(', ', self::ALLOWED_METHODS),
-            'Access-Control-Allow-Headers' => 'Content-Type, Accept',
+            'Access-Control-Allow-Credentials' => 'true',
+            'Access-Control-Allow-Methods' => implode(', ', $allowedMethods),
+            'Access-Control-Allow-Headers' => 'Content-Type, Accept, Authorization, Idempotency-Key, X-CSRF-Token',
             'Access-Control-Max-Age' => '600',
-            'Allow' => implode(', ', self::ROUTE_METHODS),
+            'Allow' => implode(', ', $routeMethods),
             'Vary' => 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
         ]);
     }
@@ -175,9 +185,6 @@ final class CorsPolicy
         ], 403);
     }
 
-    /**
-     * Check both syntactic validity and exact membership in the allowlist.
-     */
     private function isAllowedOrigin(string $origin): bool
     {
         return $this->isValidOrigin($origin)
@@ -187,7 +194,6 @@ final class CorsPolicy
     private function isValidOrigin(string $origin): bool
     {
         $parts = parse_url($origin);
-
         if (!is_array($parts)) {
             return false;
         }
