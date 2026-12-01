@@ -61,7 +61,7 @@ export function DashboardPage() {
       {summary && !loading ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <SummaryCard title="Perfis cadastrados no escopo" value={summary.patients.registered_profiles} note={summary.patients.active + ' ativos · ' + summary.patients.inactive + ' inativos'} icon={Users} />
+            <SummaryCard title="Perfis cadastrados no escopo" value={summary.patients.registered_profiles} note={summary.patients.with_read_grant + ' pacientes com concessão de leitura · ' + summary.patients.active + ' ativos · ' + summary.patients.inactive + ' inativos'} icon={Users} />
             <SummaryCard title="SmartBands associadas" value={summary.devices.currently_assigned} note={summary.devices.communication_state.updated + ' com recepção atualizada · ' + summary.devices.communication_state.no_update + ' sem atualização'} icon={Cpu} />
             <SummaryCard title="Alertas pendentes agora" value={summary.alerts.pending_current} note={summary.alerts.pending_created_in_period + ' foram criados no período consultado'} icon={AlertTriangle} />
             <SummaryCard title="Telemetrias recebidas" value={summary.telemetry.received_in_period} note="Recebimento no intervalo, agrupado pela API" icon={Activity} />
