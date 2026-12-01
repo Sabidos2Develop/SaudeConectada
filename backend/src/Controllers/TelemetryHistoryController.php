@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Http\Response;
+use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
 use SaudeConectada\Backend\Persistence\Telemetry\PersistenceUnavailableException;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryQueryException;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
@@ -31,7 +32,10 @@ final class TelemetryHistoryController
 
     private DateTimeZone $utc;
 
-    public function __construct(private TelemetryRepositoryInterface $repository)
+    public function __construct(
+        private TelemetryRepositoryInterface $repository,
+        private AlertAccessContextInterface $accessContext
+    )
     {
         $this->utc = new DateTimeZone('UTC');
     }
@@ -158,6 +162,18 @@ final class TelemetryHistoryController
                     'details' => $errors,
                 ],
             ], 400);
+        }
+
+        $actorId = $this->accessContext->authenticatedActorId();
+        if ($actorId === null || trim($actorId) === '') {
+            return Response::json([
+                'error' => ['code' => 'authentication_required', 'message' => 'Autenticação obrigatória.'],
+            ], 401, ['Cache-Control' => 'no-store']);
+        }
+        if (!$this->accessContext->canAccessPatient($patientId)) {
+            return Response::json([
+                'error' => ['code' => 'patient_scope_forbidden', 'message' => 'O solicitante não possui acesso a este paciente.'],
+            ], 403);
         }
 
         $fromUtc = $fromUtcDate->format('Y-m-d H:i:s.u');

@@ -85,7 +85,19 @@ O endpoint é:
 POST /api/v1/telemetry
 Content-Type: application/json
 Accept: application/json
+Authorization: Bearer <device-token>
 ```
+
+A identidade do dispositivo é independente da sessão de usuário. O token opaco contém 256 bits aleatórios, é armazenado somente como SHA-256 binário e é validado junto ao cadastro ativo de `devices` e à associação ativa `device_patient_assignments` para o mesmo `device_id` e `patient_id`. Credencial ausente, expirada, revogada, de outro dispositivo ou sem associação correspondente recebe HTTP 401. O `device_id` no JSON nunca autentica o remetente.
+
+Provisionamento local/operacional por CLI (segredo exibido uma única vez):
+
+```bash
+php backend/bin/device-credentials.php provision --device-id=smartband-01 --name="SmartBand 01" --label=primary --expires-days=90
+php backend/bin/device-credentials.php revoke --credential-id=1
+```
+
+O comando `provision` cria o cadastro, quando ainda não existe, e uma credencial com expiração padrão de 90 dias (configurável entre 1 e 365). O dispositivo também precisa ter uma associação ativa com o paciente antes de enviar medições. Para rotacionar, provisione a nova credencial, atualize o segredo no dispositivo, valide um envio e revogue a credencial antiga. Nunca registre nem versione o token. O simulador de navegador recebe um segredo sintético por campo de runtime e não o persiste; não use esse mecanismo para dispositivos de produção.
 
 O backend valida o objeto SC-TELEMETRY v1.0 antes de chamar o repository PDO. A gravação usa statement preparado e transação; o status `201 Created` e `persisted: true` só são retornados depois que `PDO::commit()` confirma o registro. O identificador interno `record_id` é serializado como string decimal.
 
@@ -167,14 +179,15 @@ O fluxo local completo — SmartBand → telemetria persistida → processamento
 
 ## Segurança e limites
 
-- O banco deve permanecer em ambiente local/controlado.
-- Autenticação/autorização de dispositivo, HTTPS publicado, rate limiting e controles pré-publicação continuam na Issue #25.
-- CORS não autentica dispositivos.
-- Não embutir segredo no simulador.
-- Não usar dados pessoais reais.
-- Não aplicar limites clínicos, diagnósticos ou decisões automáticas.
-- A consulta histórica de telemetria está disponível em `GET /api/v1/telemetry`; sua autorização por paciente e os controles de publicação continuam vinculados à Issue #25.
-- A API de alertas permanece restrita a ambiente local/controlado enquanto o mecanismo de autenticação/autorização da Issue #25 não estiver integrado.
+- `POST /api/v1/telemetry` exige Bearer token de dispositivo válido, dispositivo ativo e associação ativa ao paciente do payload.
+- `GET /api/v1/telemetry`, APIs de alertas e evidências exigem sessão de usuário e concessão explícita de leitura por paciente; administrador não recebe acesso clínico implícito.
+- Revisões humanas de alertas exigem permissão específica e registram o ator autenticado.
+- Credenciais de dispositivo devem ser provisionadas/rotacionadas/revogadas por CLI; o banco armazena somente SHA-256 do token.
+- Requisições acima de 1 MiB são rejeitadas com HTTP 413. `SAUDE_CONECTADA_APP_ENV=production` exige que o servidor marque o transporte como HTTPS (`HTTPS=on` ou porta 443); configure TLS no proxy/web server e encaminhe o sinal seguro somente após terminar TLS.
+- CORS restringe origens e permite `Authorization`/`Idempotency-Key` apenas para a allowlist. CORS não autentica dispositivos.
+- Rate limiting, idempotência de ingestão, política de idade máxima do evento e timeout de requisição ainda precisam de implementação/revisão antes de exposição pública.
+- Não use dados pessoais reais, nem parâmetros clínicos/diagnósticos não validados.
+- O banco e a API devem permanecer em ambiente local/controlado até a conclusão do restante da Issue #25, QA independente e teste do deployment HTTPS real.
 
 
 ## Cadastro de pacientes — Issue #60
@@ -212,6 +225,6 @@ Configure `SAUDE_CONECTADA_AUTH_CSRF_KEY` como segredo de ambiente com 32 bytes 
 
 ### Limites desta etapa
 
-A implementação de usuário não autentica SmartBands e não autoriza a consulta histórica de telemetria. Rate limiting/brute-force, limites de corpo, HTTPS/TLS publicado, política de timestamp, idempotência de ingestão e demais controles operacionais ainda precisam ser concluídos na Issue #25.
+A autenticação de usuários e sessões, a autenticação individual das SmartBands e o escopo por paciente no histórico foram integrados. Permanecem rate limiting/brute-force, idempotência de ingestão, política de timestamp/idade máxima, timeout de requisição e validação do TLS no ambiente de publicação.
 
 O comportamento padrão de contextos não autenticados continua negando acesso. A API deve permanecer em ambiente local/controlado e não deve receber dados reais nem ser exposta publicamente até a conclusão integral da Issue #25, integração de todos os endpoints protegidos, revisão independente do QA e checklist de implantação.

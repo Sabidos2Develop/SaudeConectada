@@ -84,7 +84,7 @@ $tests++;
 $preflight = $app->handle(new Request('OPTIONS', '/api/v1/auth/logout', '', [
     'Origin' => 'http://127.0.0.1:5500',
     'Access-Control-Request-Method' => 'POST',
-    'Access-Control-Request-Headers' => 'content-type, x-csrf-token',
+    'Access-Control-Request-Headers' => 'content-type, authorization, x-csrf-token',
 ]));
 authExpect($preflight->statusCode() === 204, 'Preflight do logout deve aceitar Content-Type e X-CSRF-Token.');
 authExpect(
@@ -92,9 +92,17 @@ authExpect(
     'CORS de autenticação deve permitir cookies somente para origem allowlisted.'
 );
 authExpect(
-    $preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept, X-CSRF-Token',
+    $preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept, Authorization, Idempotency-Key, X-CSRF-Token',
     'Preflight deve declarar explicitamente o header CSRF.'
 );
+$tests++;
+
+$devicePreflight = $app->handle(new Request('OPTIONS', '/api/v1/telemetry', '', [
+    'Origin' => 'http://127.0.0.1:5500',
+    'Access-Control-Request-Method' => 'POST',
+    'Access-Control-Request-Headers' => 'authorization, content-type, idempotency-key',
+]));
+authExpect($devicePreflight->statusCode() === 204, 'Preflight de telemetria deve aceitar Authorization e Idempotency-Key.');
 $tests++;
 
 $blockedOrigin = $app->handle(new Request('OPTIONS', '/api/v1/auth/login', '', [
@@ -105,4 +113,17 @@ $blockedOrigin = $app->handle(new Request('OPTIONS', '/api/v1/auth/login', '', [
 authExpect($blockedOrigin->statusCode() === 403, 'CORS não deve refletir origem externa não allowlisted.');
 $tests++;
 
-echo 'OK: ' . $tests . " grupos de cenários de autenticação, cookie, CSRF e CORS.\n";
+$previousEnvironment = getenv('SAUDE_CONECTADA_APP_ENV');
+putenv('SAUDE_CONECTADA_APP_ENV=production');
+$insecureProduction = $app->handle(new Request('GET', '/health', '', [], false, false));
+authExpect($insecureProduction->statusCode() === 426, 'Production deve rejeitar requisição sem HTTPS.');
+$secureProduction = $app->handle(new Request('GET', '/health', '', [], false, true));
+authExpect($secureProduction->statusCode() === 200, 'Production deve aceitar requisição marcada como HTTPS.');
+if ($previousEnvironment === false) { putenv('SAUDE_CONECTADA_APP_ENV'); } else { putenv('SAUDE_CONECTADA_APP_ENV=' . $previousEnvironment); }
+$tests++;
+
+$tooLarge = $app->handle(new Request('POST', '/api/v1/auth/login', str_repeat('x', 1048577), ['Content-Type' => 'application/json']));
+authExpect($tooLarge->statusCode() === 413, 'Corpo maior que 1 MiB deve retornar HTTP 413 antes do processamento.');
+$tests++;
+
+echo 'OK: ' . $tests . " grupos de cenários de autenticação, cookie, CSRF, CORS, HTTPS e limites HTTP.\n";
