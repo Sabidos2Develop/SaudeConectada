@@ -37,6 +37,26 @@ function issue6164Index(PDO $pdo, string $table, string $index): bool
     return (int) $statement->fetchColumn() > 0;
 }
 
+function issue6164ExpectAuditMetadataOmitsPatientId(PDO $pdo, string $action, string $deviceId, string $assignmentId): void
+{
+    $statement = $pdo->prepare(
+        'SELECT metadata_json FROM security_audit_events
+         WHERE action = :action AND target_id = :device_id'
+    );
+    $statement->execute(['action' => $action, 'device_id' => $deviceId]);
+    $found = false;
+    while (($json = $statement->fetchColumn()) !== false) {
+        $metadata = json_decode((string) $json, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($metadata) || (string) ($metadata['assignment_id'] ?? '') !== $assignmentId) {
+            continue;
+        }
+        $found = true;
+        issue6164Expect(!array_key_exists('patient_id', $metadata), 'Metadados de auditoria não podem persistir patient_id para ' . $action . '.');
+        break;
+    }
+    issue6164Expect($found, 'Evento de auditoria não encontrado para validar metadados: ' . $action . '.');
+}
+
 $pdo = PdoConnectionFactory::fromEnvironment();
 $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
 issue6164Expect(str_starts_with($version, '11.4.'), 'Esperado MariaDB 11.4.x; recebido: ' . $version);
@@ -140,6 +160,7 @@ try {
     $first = $assignmentRepository->assignDevice($deviceOne, $patientOne, $grantorId, false);
     $second = $assignmentRepository->assignDevice($deviceTwo, $patientTwo, $grantorId, false);
     issue6164Expect($first['patient_id'] === $patientOne && $second['patient_id'] === $patientTwo, 'Associações iniciais devem ser gravadas corretamente.');
+    issue6164ExpectAuditMetadataOmitsPatientId($pdo, 'device.assignment_created', $deviceOne, $first['assignment_id']);
 
     // Patient 2 already has a device: replacement must be explicit and preserve both old links.
     $conflict = false;
@@ -173,6 +194,7 @@ try {
 
     $ended = $assignmentRepository->endAssignment($deviceOne, $grantorId);
     issue6164Expect(is_array($ended) && $ended['ended_at_utc'] !== null, 'Encerramento deve registrar ended_at_utc.');
+    issue6164ExpectAuditMetadataOmitsPatientId($pdo, 'device.assignment_ended', $deviceOne, $ended['assignment_id']);
     $endAgain = $assignmentRepository->endAssignment($deviceOne, $grantorId);
     issue6164Expect($endAgain === null, 'Encerramento repetido não deve criar eventos sem associação ativa.');
 
