@@ -2,8 +2,8 @@
 
 - **Issue de planejamento:** [#58](https://github.com/Sabidos2Develop/SaudeConectada/issues/58)
 - **Incremento:** 4 — Aplicação Web e indicadores operacionais
-- **Versão:** 0.3 — revisão de consistência com a main em 01/12/2026
-- **Estado:** **MINUTA NÃO APROVADA EM SUA TOTALIDADE**. A baseline e a API mínima de pacientes (#60) foram implementadas; o filtro de histórico por dispositivo (#62) foi integrado; os controles de segurança do modo local (#25) foram concluídos. Permanecem decisões de Produto e validações de Backend, Front-end e QA, especialmente para dispositivos (#61), dashboard (#63), indicadores (#64) e conclusão/QA da aplicação Front-end (#65). A stack já adotada está registrada na seção 8.
+- **Versão:** 0.4 — decisões de dispositivos e comunicação aprovadas em 01/12/2026
+- **Estado:** **MINUTA NÃO APROVADA EM SUA TOTALIDADE**. A baseline e a API mínima de pacientes (#60) foram implementadas; o filtro de histórico por dispositivo (#62) foi integrado; os controles de segurança do modo local (#25) foram concluídos. As decisões de Produto sobre cardinalidade, reassociação e estado de comunicação dos dispositivos (#61) foram aprovadas e registradas nesta versão. Permanecem pendentes decisões sobre indicadores (#63/#64), permissões específicas por módulo e validações de Backend, Front-end e QA, além da conclusão da aplicação Front-end (#65). A stack já adotada está registrada na seção 8.
 - **Base técnica:** Backend PHP 8, MariaDB 11.4, SC-TELEMETRY v1.0, SC-ALERTS v1.0, sessões de usuário, concessões por paciente e autenticação de SmartBands.
 - **Operação atual:** exclusivamente na máquina local, com serviços vinculados a loopback e dados sintéticos. Não há publicação na LAN ou Internet neste incremento.
 
@@ -108,7 +108,7 @@ Estados: `awaiting_human_review`, `acknowledged`, `under_review`, `confirmed`, `
 3. Se a funcionalidade de associação for aprovada, seleciona paciente e dispositivo e registra o vínculo.
 4. Reassociação não pode apagar o histórico anterior.
 
-A política de cardinalidade e reassociação está pendente de decisão (seção 8).
+A cardinalidade e o comportamento de reassociação seguem as regras aprovadas na seção 6.2. A consulta e o gerenciamento por API continuam pendentes de implementação.
 
 ### Jornada E — consultar indicadores
 
@@ -155,15 +155,23 @@ A fundação de persistência para identidade e associação de dispositivos já
 - `devices` mantém o identificador, nome de exibição, estado administrativo e timestamps;
 - `device_credentials` armazena somente o hash da credencial da SmartBand, com expiração/revogação;
 - `device_patient_assignments` registra paciente, dispositivo, responsável e início/fim do vínculo;
-- associações encerradas são preservadas como histórico; uma restrição única permite no máximo uma associação ativa por dispositivo;
-- o modelo atual não impõe limite de quantidade de dispositivos ativos por paciente;
+- associações encerradas são preservadas como histórico; a migration 0004 já limita cada dispositivo a no máximo uma associação ativa;
+- a migration 0004 ainda não limita a quantidade de SmartBands ativas por paciente;
 - uma nova associação exige perfil cadastral existente, pois a tabela de vínculo referencia `patients`.
 
-Essas são características técnicas já presentes no schema, não uma aprovação automática de todas as regras de Produto. A cardinalidade precisa ser confirmada: o modelo permite vários dispositivos para um paciente, mas somente um paciente ativo por dispositivo. Se a regra pretendida for diferente, a mudança exige decisão explícita e migration evolutiva; migrations aplicadas não devem ser reescritas.
+**Regras de Produto aprovadas para esta versão:**
 
-**O que ainda falta na Issue #61:** a aplicação não possui rotas registradas para listar/detalhar dispositivos nem para consultar, associar, encerrar ou reassociar vínculos. A CLI de credenciais provisiona/revoga credenciais, mas não substitui uma API de consulta/gerenciamento para o Front-end. A consulta de última telemetria deve derivar de `telemetry_records.received_at_utc`; `devices.last_seen_at_utc` é atualizado durante a autorização do dispositivo e não deve ser tratado, isoladamente, como prova de uma medição persistida.
+1. **Cardinalidade 1:1 para vínculos ativos:** um paciente pode ter no máximo uma SmartBand ativa, e uma SmartBand pode estar vinculada a no máximo um paciente por vez. A implementação deve preservar as duas garantias no banco; a restrição existente por dispositivo deve ser mantida e uma restrição/mecanismo equivalente por paciente deverá ser acrescentado em migration evolutiva. Não reescrever migrations já aplicadas.
+2. **Reassociação com histórico:** para transferir uma SmartBand do paciente A para o paciente B, encerrar primeiro o vínculo ativo anterior (`ended_at_utc`) e criar um novo registro de associação (`started_at_utc`). Nunca sobrescrever ou apagar o vínculo anterior. Telemetrias, alertas e evidências históricas permanecem associados aos registros/paciente originais; não devem ser migrados para o novo paciente.
+3. **Estado administrativo separado da comunicação:** o estado administrativo do dispositivo (`active`/`inactive`, conforme o schema atual) não representa conectividade. Ausência de telemetria não deve inativar nem bloquear automaticamente o dispositivo. Não adicionar um estado `blocked` sem decisão específica.
+4. **Estado de comunicação para o MVP simulado:** os intervalos configuráveis do simulador — 5, 10 e 30 segundos — são os valores operacionais válidos nesta versão. O intervalo selecionado para a SmartBand é a expectativa de recebimento usada para classificar a comunicação:
+   - `Aguardando primeira leitura`: ainda não existe telemetria recebida durante a associação atual;
+   - `Atualizada`: a última telemetria recebida da associação atual está dentro do intervalo configurado;
+   - `Sem atualização`: o intervalo configurado foi ultrapassado sem nova telemetria.
+5. **Fonte temporal e reassociação:** calcular a atualidade com `telemetry_records.received_at_utc` (instante de recebimento no Backend), não somente com o timestamp informado pelo dispositivo. A consulta deve considerar apenas telemetrias do dispositivo/paciente correspondentes ao vínculo atual e recebidas a partir do início (`started_at_utc`) dessa associação. Leituras anteriores à reassociação não podem fazer o novo vínculo parecer atualizado.
+6. **Limite da classificação:** esses rótulos descrevem a recepção de dados no simulador; não comprovam que a SmartBand esteja online/offline, que esteja fisicamente conectada ou que exista falha física. Os intervalos do simulador não alteram a política de aceitação de telemetria antiga da API, que é uma regra distinta.
 
-A situação de comunicação continua pendente de regra explícita. Dispositivo sem telemetria deve poder aparecer como “sem dados”; não declarar “online/offline” nem desconexão comprovada sem sinal próprio. O limite temporal e os rótulos operacionais precisam de aprovação antes de serem implementados.
+**O que ainda falta na implementação da Issue #61:** a aplicação não possui rotas registradas para listar/detalhar dispositivos nem para consultar, associar, encerrar ou reassociar vínculos. A CLI de credenciais provisiona/revoga credenciais, mas não substitui uma API de consulta/gerenciamento para o Front-end. Também falta implementar a restrição de uma SmartBand ativa por paciente e a derivação dos estados de comunicação descritos acima. A consulta de última telemetria deve derivar de `telemetry_records.received_at_utc`; `devices.last_seen_at_utc`, atualizado durante a autorização do dispositivo, não deve ser tratado isoladamente como prova de uma medição persistida.
 
 ### 6.3. Histórico de telemetria — Issue #62
 
@@ -206,8 +214,8 @@ Não afirmar "acompanhamentos concluídos" enquanto não existir entidade/estado
 | Indicador | Fonte candidata | Fórmula candidata | Estado |
 |---|---|---|---|
 | Pacientes ativos | Cadastro `patients` / #60 | Contagem de perfis com `status = active` dentro do escopo autorizado | Fonte e semântica existem; endpoint agregado #63 ainda pendente |
-| Dispositivos associados | `devices` + `device_patient_assignments` / migration 0004 | Contagem de vínculos com `ended_at_utc IS NULL`, restrita aos pacientes autorizados | Persistência existe; API #61 e confirmação de cardinalidade pendentes |
-| Situação de comunicação | `MAX(telemetry_records.received_at_utc)` por dispositivo | Comparação com limite de inatividade aprovado | Pendente de limite e nomenclatura; não usar `last_seen_at_utc` como sinônimo de medição |
+| Dispositivos associados | `devices` + `device_patient_assignments` / migration 0004 | Contagem de vínculos ativos, restrita aos pacientes autorizados; pela regra 1:1, cada paciente tem no máximo um vínculo ativo | Regra aprovada; API de dispositivos #61 ainda pendente |
+| Situação de comunicação | `MAX(telemetry_records.received_at_utc)` da associação atual | Classificação em `Aguardando primeira leitura`, `Atualizada` ou `Sem atualização`, usando o intervalo selecionado no simulador (5/10/30 s) | Regra aprovada para dados simulados; derivação/API #61 ainda pendentes. Não equivale a online/offline |
 | Medições recebidas | `telemetry_records` | Contagem por intervalo/métrica/dispositivo/paciente, após aplicar escopo | Fonte existe; definição final de dimensões/períodos #63/#64 |
 | Alertas pendentes | `alerts` | Contagem por estados definidos como não terminais | Definir se `confirmed` entra como pendente no dashboard |
 | Tempo até reconhecimento | `alerts.created_at_utc` + primeiro evento `acknowledged` | Diferença entre criação e primeira transição para `acknowledged` | Pendente de aprovação |
@@ -223,9 +231,9 @@ Todos os tempos devem ser calculados em UTC e apresentados com nome claro, perí
 | Semântica do cadastro | Baseline aprovada; `patient_id`, `display_name`, `status`, `created_at` e `updated_at` implementados pela PR #81, integrada à `main`. | #60 e API de pacientes |
 | Ciclo de vida | `active`/`inactive` é administrativo, reversível e não exclui nem altera histórico, telemetria, alertas ou associações. | #60 e indicadores |
 | Identificador | Confirmado: `patient_id` é estável e preserva exatamente as referências históricas. A tabela `patients` não altera as tabelas de telemetria/alertas. | #60, migrations 0001–0003 |
-| Cardinalidade | O schema 0004 permite vários dispositivos por paciente e limita cada dispositivo a uma associação ativa. Produto precisa confirmar que esse comportamento atende ao uso esperado. | #61 e modelo de associação |
-| Histórico de vínculo | `device_patient_assignments` já mantém `started_at_utc`, `ended_at_utc` e `assigned_by_user_id`. Confirmar se esse histórico atende aos requisitos operacionais e de auditoria. | #61 e auditoria |
-| Inatividade | Qual janela operacional diferencia comunicação recente de inatividade? | #61 e #63 |
+| Cardinalidade | **Aprovada:** no máximo uma SmartBand ativa por paciente e no máximo um paciente por SmartBand. A migration 0004 já garante o limite por dispositivo; acrescentar a garantia por paciente em migration evolutiva. | #61 e modelo de associação |
+| Reassociação/histórico | **Aprovada:** encerrar o vínculo anterior e criar outro, preservando associações, telemetrias, alertas e evidências históricas sem transferi-los ao novo paciente. | #61 e auditoria |
+| Comunicação | **Aprovada para o MVP simulado:** intervalos 5/10/30 s do simulador; estados `Aguardando primeira leitura`, `Atualizada` e `Sem atualização`, calculados por `received_at_utc` e limitados à associação atual. Não inferir online/offline nem alterar status administrativo. | #61 e #63 |
 | Alertas pendentes | Quais estados contam como pendentes no dashboard? | #63 |
 | Tempo de análise | Qual evento inicial/final e qual população compõem a média/mediana? | #64 |
 | Acompanhamento | Existe um conceito formal de acompanhamento além do ciclo de alerta? | #64 |
@@ -282,7 +290,7 @@ HTTP por loopback é adequado ao escopo local. DNS público, certificado de Inte
 | 1 | #59 | Catálogo/contratos de integração | PR #77 integrada; PR #86 está em Draft com catálogo v1.1, mas sua fotografia antecede as integrações posteriores de segurança e histórico. Atualizar/reconciliar e obter revisão de Front-end/QA |
 | 2 | #62 | Filtro por dispositivo no histórico | Filtro `device_id` integrado pela PR #91; Workflow #73 passou. Issue #62 continua aberta para validação dos demais critérios (seis métricas, limites temporais, paginação e regressões) |
 | 3 | #60 | API e modelo mínimo de pacientes | Migration, CRUD e rotas implementados pela PR #81 e integrados. Issue #60 continua aberta no GitHub; manter evidências e confirmar o aceite administrativo sem reimplementar o que já está na `main` |
-| 4 | #61 | API de dispositivos e vínculo | Migration 0004 já contém dispositivos, credenciais e histórico de associação; ainda faltam rotas de consulta/gerenciamento e aprovação do comportamento de cardinalidade/inatividade |
+| 4 | #61 | API de dispositivos e vínculo | Regras de Produto de cardinalidade 1:1, reassociação com histórico e comunicação por intervalos simulados estão aprovadas nesta versão. Ainda faltam rotas de consulta/gerenciamento, restrição por paciente e derivação do estado de comunicação |
 | 5 | #63 | Resumo agregado do dashboard | Sem endpoint agregado na `main`; aprovar fórmulas/fontes e definir escopo de autorização antes de implementar |
 | 6 | #64 | Agregações e relatórios operacionais | Sem endpoints agregados na `main`; aprovar fórmulas, fontes, períodos e dimensões antes de implementar |
 
@@ -331,11 +339,11 @@ A tabela separa a existência de implementação na `main`, a evidência de vali
 - [x] API mínima de pacientes, migration e testes foram integrados pela PR #81.
 - [x] Filtro histórico por `device_id` foi integrado pela PR #91, sem representar aceite integral da Issue #62.
 - [x] Controles de segurança e operação exclusivamente local foram concluídos e registrados na Issue #25.
-- [ ] Responsável do Produto aprovou a cardinalidade e o ciclo de vida de associações de dispositivos para a Issue #61.
+- [x] Responsável do Produto aprovou cardinalidade 1:1, reassociação com preservação do histórico e estados de comunicação do MVP simulado para a Issue #61 em 01/12/2026.
 - [ ] Responsável do Produto aprovou as fórmulas, fontes e janelas dos indicadores #63/#64.
 - [ ] Backend definiu e validou os contratos/rotas restantes de dispositivos, dashboard e indicadores.
 - [ ] Front-end validou mapa de telas, jornadas, stack e contratos.
 - [ ] QA validou os módulos, estados vazios/erro, autorização e cálculos.
 - [ ] Líder técnico aprovou a baseline completa para implementação.
 
-**Status atual: minuta em revisão.** Não encerrar a Issue #58 nem tratar as decisões pendentes como aprovadas antes dos pareceres acima.
+**Status atual: minuta em revisão.** As decisões de Produto da #61 descritas nesta versão estão aprovadas; permanecem pendentes as decisões de indicadores #63/#64, permissões específicas por módulo e validações de Backend, Front-end, QA e liderança. Não encerrar a Issue #58 antes desses pareceres.
