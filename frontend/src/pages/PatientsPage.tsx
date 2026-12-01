@@ -69,13 +69,17 @@ export function PatientsPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (!displayName.trim() || (!editing && !patientId.trim())) {
+      setFormError('Informe um identificador e um nome de exibição válidos.')
+      return
+    }
     setSaving(true)
     setFormError('')
     try {
       if (editing) {
-        await updatePatient({ patient_id: editing.patient_id, display_name: displayName, status })
+        await updatePatient({ patient_id: editing.patient_id, display_name: displayName.trim(), status })
       } else {
-        await createPatient({ patient_id: patientId, display_name: displayName })
+        await createPatient({ patient_id: patientId.trim(), display_name: displayName.trim() })
       }
       setFormOpen(false)
       await load()
