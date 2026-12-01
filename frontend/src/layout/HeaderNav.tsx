@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { NavLink, useLocation } from 'react-router'
-import { sections, type AppSection } from './navigation'
+import { Link, useLocation } from 'react-router'
+import { isCurrentSection as isCurrent, sections, type AppSection } from './navigation'
 import { countVisibleTabs } from './overflow'
 
 // Abas no Figma: 38 px de altura, raio 10, ícone 14 px e texto de legenda (13/20).
@@ -17,8 +17,6 @@ const separator = `mx-1.5 ${separatorLine}`
 
 /** Distância entre as abas, em px (classe `gap-1`). */
 const TAB_GAP = 4
-
-const isCurrent = (section: AppSection, pathname: string) => (section.path === '/' ? pathname === '/' : pathname.startsWith(section.path))
 
 function TabContent({ section }: { section: AppSection }) {
   return (
@@ -93,9 +91,14 @@ export function HeaderNav() {
   return (
     <nav ref={containerRef} aria-label="Navegação principal" className="relative flex min-w-0 flex-1 items-center justify-end gap-1">
       {visible.map((section) => (
-        <NavLink key={section.path} to={section.path} end={section.path === '/'} className={({ isActive }) => `${tabBase} ${isActive ? tabActive : tabIdle}`}>
+        <Link
+          key={section.path}
+          to={section.path}
+          aria-current={isCurrent(section, pathname) ? 'page' : undefined}
+          className={`${tabBase} ${isCurrent(section, pathname) ? tabActive : tabIdle}`}
+        >
           <TabContent section={section} />
-        </NavLink>
+        </Link>
       ))}
 
       {overflow.length > 0 && (
@@ -120,19 +123,17 @@ export function HeaderNav() {
           >
             {overflow.map((section) => (
               <li key={section.path}>
-                <NavLink
+                <Link
                   to={section.path}
-                  end={section.path === '/'}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors ${
-                      isActive
-                        ? 'bg-sc-hover font-bold text-sc-primary [&_svg]:text-status-success'
-                        : 'font-medium text-sc-secondary hover:bg-sc-hover hover:text-sc-primary [&_svg]:text-sc-icon'
-                    }`
-                  }
+                  aria-current={isCurrent(section, pathname) ? 'page' : undefined}
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                    isCurrent(section, pathname)
+                      ? 'bg-sc-hover font-bold text-sc-primary [&_svg]:text-status-success'
+                      : 'font-medium text-sc-secondary hover:bg-sc-hover hover:text-sc-primary [&_svg]:text-sc-icon'
+                  }`}
                 >
                   <TabContent section={section} />
-                </NavLink>
+                </Link>
               </li>
             ))}
           </ul>

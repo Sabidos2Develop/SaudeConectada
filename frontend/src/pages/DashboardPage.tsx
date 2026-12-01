@@ -1,13 +1,46 @@
-import { Activity, AlertTriangle, Cpu, RefreshCw, Users, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { getDashboardSummary, type DashboardSummary } from '../api/incremento4'
+import { METRICS, formatMetricValue, getDashboardSummary, type AlertStatus, type DashboardSummary, type Priority } from '../api/incremento4'
 import { EmptyState, ErrorState, LoadingState, formatDateTime, formatNumber } from '../components/ApiStates'
-import { PageHeader } from '../components/PageHeader'
+import { Badge, type BadgeVariant } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { ApiError } from '../lib/http'
 
-const STATUS_LABELS: Record<string, string> = {
+type Tone = 'emerald' | 'cyan' | 'danger' | 'warning' | 'indigo'
+
+type Indicator = {
+  title: string
+  value: number
+  unit: string
+  tone: Tone
+  /** Preenchimento da barra, de 0 a 100. */
+  progress: number
+  highlight: string
+  caption: string
+  details: readonly { label: string; value: number }[]
+  /** Página da aplicação que detalha o indicador. */
+  detailPath: string
+}
+
+// Valores e barras usam os tokens de métrica, menos saturados que as cores de marca e de status.
+const toneText: Record<Tone, string> = {
+  emerald: 'text-metric-emerald',
+  cyan: 'text-metric-cyan',
+  danger: 'text-metric-rose',
+  warning: 'text-metric-amber',
+  indigo: 'text-metric-indigo',
+}
+
+const toneBar: Record<Tone, string> = {
+  emerald: 'bg-metric-emerald',
+  cyan: 'bg-metric-cyan',
+  danger: 'bg-metric-rose',
+  warning: 'bg-metric-amber',
+  indigo: 'bg-metric-indigo',
+}
+
+const STATUS_LABELS: Record<AlertStatus, string> = {
   awaiting_human_review: 'Aguardando revisão humana',
   acknowledged: 'Reconhecido',
   under_review: 'Em análise',
@@ -15,49 +48,196 @@ const STATUS_LABELS: Record<string, string> = {
   dismissed: 'Descartado',
   resolved: 'Resolvido',
 }
-const PRIORITY_LABELS: Record<string, string> = {
+
+const PRIORITY_LABELS: Record<Priority, string> = {
   informational: 'Informativo',
   review: 'Revisão',
   priority: 'Prioridade operacional',
 }
 
-function SummaryCard({ title, value, note, icon: Icon }: { title: string; value: number; note: string; icon: LucideIcon }) {
+const statusBadge: Record<AlertStatus, BadgeVariant> = {
+  awaiting_human_review: 'danger',
+  acknowledged: 'warning',
+  under_review: 'info',
+  confirmed: 'ai',
+  dismissed: 'neutral',
+  resolved: 'brand',
+}
+
+const priorityBadge: Record<Priority, BadgeVariant> = {
+  informational: 'neutral',
+  review: 'warning',
+  priority: 'danger',
+}
+
+const percent = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0)
+
+/** Monta os cinco cartões somente com números devolvidos pela API; nada é estimado no navegador. */
+function buildIndicators({ patients, devices, alerts, telemetry }: DashboardSummary): Indicator[] {
+  const status = alerts.by_status_created_in_period ?? {}
+  const priority = alerts.by_priority_created_in_period ?? {}
+  const metrics = telemetry.by_metric
+  const events = (metrics.fall_sensor ?? 0) + (metrics.panic_button ?? 0)
+  const vitalSigns = Math.max(telemetry.received_in_period - events, 0)
+  const reviewed = Math.max(alerts.created_in_period - (status.awaiting_human_review ?? 0), 0)
+
+  return [
+    {
+      title: 'Pessoas acompanhadas',
+      value: patients.registered_profiles,
+      unit: 'pessoas',
+      tone: 'emerald',
+      progress: percent(patients.active, patients.registered_profiles),
+      highlight: `${percent(patients.active, patients.registered_profiles)}%`,
+      caption: 'com cadastro ativo',
+      details: [
+        { label: 'Com concessão de leitura', value: patients.with_read_grant },
+        { label: 'Cadastros inativos', value: patients.inactive },
+      ],
+      detailPath: '/pacientes',
+    },
+    {
+      title: 'Medições recebidas',
+      value: telemetry.received_in_period,
+      unit: 'no período',
+      tone: 'cyan',
+      progress: percent(vitalSigns, telemetry.received_in_period),
+      highlight: `${percent(vitalSigns, telemetry.received_in_period)}%`,
+      caption: 'de sinais vitais',
+      details: [
+        { label: 'Sensor de queda', value: metrics.fall_sensor ?? 0 },
+        { label: 'Botão de pânico', value: metrics.panic_button ?? 0 },
+      ],
+      detailPath: '/indicadores',
+    },
+    {
+      title: 'Alertas pendentes',
+      value: alerts.pending_current,
+      unit: 'na fila',
+      tone: 'danger',
+      progress: percent(alerts.pending_created_in_period, alerts.created_in_period),
+      highlight: `${formatNumber(alerts.pending_created_in_period)} de ${formatNumber(alerts.created_in_period)}`,
+      caption: 'criados no período seguem pendentes',
+      details: [
+        { label: 'Aguardando revisão humana', value: status.awaiting_human_review ?? 0 },
+        { label: 'Com prioridade operacional', value: priority.priority ?? 0 },
+      ],
+      detailPath: '/triagem',
+    },
+    {
+      title: 'Alertas revisados',
+      value: reviewed,
+      unit: 'no período',
+      tone: 'warning',
+      progress: percent(reviewed, alerts.created_in_period),
+      highlight: `${percent(reviewed, alerts.created_in_period)}%`,
+      caption: 'já receberam ação humana',
+      details: [
+        { label: 'Confirmados', value: status.confirmed ?? 0 },
+        { label: 'Descartados', value: status.dismissed ?? 0 },
+      ],
+      detailPath: '/triagem',
+    },
+    {
+      title: 'SmartBands associadas',
+      value: devices.currently_assigned,
+      unit: 'dispositivos',
+      tone: 'indigo',
+      progress: percent(devices.communication_state.updated, devices.currently_assigned),
+      highlight: `${percent(devices.communication_state.updated, devices.currently_assigned)}%`,
+      caption: 'com recepção atualizada',
+      details: [
+        { label: 'Sem atualização', value: devices.communication_state.no_update },
+        { label: 'Aguardando primeira leitura', value: devices.communication_state.awaiting_first_reading },
+      ],
+      detailPath: '/dispositivos',
+    },
+  ]
+}
+
+function IndicatorCard({ indicator }: { indicator: Indicator }) {
+  const { title, value, unit, tone, progress, highlight, caption, details, detailPath } = indicator
+
   return (
-    <article className="sc-card-gradient rounded-2xl border border-sc-border p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-sc-secondary">{title}</h2>
-        <Icon size={18} className="text-sc-cyan" aria-hidden="true" />
+    <article className="sc-card-gradient flex flex-col gap-3.5 rounded-2xl border border-sc-border p-4">
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="rounded-full border border-sc-border bg-sc-elevated px-3 py-[5px] text-sm font-medium">{title}</h2>
+        <Link
+          to={detailPath}
+          aria-label={`Abrir detalhe de ${title}`}
+          className="grid size-8 shrink-0 place-items-center rounded-full border border-sc-border bg-sc-elevated text-sc-icon transition-colors hover:bg-sc-hover hover:text-sc-primary"
+        >
+          <ArrowUpRight size={12} aria-hidden="true" />
+        </Link>
+      </header>
+
+      <p className="flex items-baseline gap-1.5">
+        <span className={`font-numeric text-4xl font-bold ${toneText[tone]}`}>{formatNumber(value)}</span>
+        <span className="text-md text-sc-muted">{unit}</span>
+      </p>
+
+      <div className="flex flex-col gap-2">
+        <div
+          role="progressbar"
+          aria-label={`${title}: ${highlight} ${caption}`}
+          aria-valuenow={progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="h-1.5 overflow-hidden rounded-full bg-sc-hover"
+        >
+          <div className={`h-full rounded-full ${toneBar[tone]}`} style={{ width: `${progress}%` }} />
+        </div>
+        <p className="text-sm text-sc-secondary">
+          <strong className="font-numeric font-bold text-sc-primary">{highlight}</strong> {caption}
+        </p>
       </div>
-      <p className="mt-3 font-numeric text-3xl font-bold">{formatNumber(value)}</p>
-      <p className="mt-1 text-xs leading-relaxed text-sc-muted">{note}</p>
+
+      <hr className="border-sc-border" />
+
+      <dl className="flex flex-col gap-2 text-sm">
+        {details.map((detail) => (
+          <div key={detail.label} className="flex items-center justify-between gap-2">
+            <dt className="text-sc-secondary">{detail.label}</dt>
+            <dd className="font-numeric font-semibold">{formatNumber(detail.value)}</dd>
+          </div>
+        ))}
+      </dl>
     </article>
   )
 }
 
-function MetricCount({ label, value }: { label: string; value: number }) {
-  return <div className="flex items-center justify-between gap-3 border-b border-sc-border-subtle py-2 last:border-0">
-    <span className="text-sm text-sc-secondary">{label}</span>
-    <strong className="font-numeric text-sm">{formatNumber(value)}</strong>
-  </div>
-}
+const panel = 'rounded-2xl border border-sc-border bg-sc-surface p-[22px]'
+const panelLink = 'text-sm font-semibold text-status-info hover:underline'
+const row = 'min-h-[52px] rounded-[10px] border border-sc-border bg-sc-elevated py-3'
+const patientLink = 'font-bold hover:text-status-info hover:underline'
 
-function DistributionCard({ title, entries }: { title: string; entries: Array<[string, number]> }) {
-  const maximum = Math.max(1, ...entries.map(([, value]) => value))
+// Fila no desenho do Figma: linhas em cartão, com a coluna do resumo absorvendo o espaço que sobra.
+const queueColumns = 'grid grid-cols-[150px_170px_minmax(260px,1fr)_170px_190px_230px] items-center gap-3 px-4'
+const readingColumns = 'grid grid-cols-[150px_170px_minmax(170px,1fr)_150px_190px] items-center gap-3 px-4'
+
+function Distribution<Key extends string>({ title, counts, labels, bar }: { title: string; counts: Partial<Record<Key, number>>; labels: Record<Key, string>; bar: string }) {
+  const entries = Object.entries(counts) as Array<[Key, number]>
+  const maximum = Math.max(1, ...entries.map(([, count]) => count))
+
   return (
-    <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
-      <h2 className="font-semibold">{title}</h2>
-      {entries.length === 0 ? <div className="mt-3"><EmptyState title="A API não retornou a distribuição para este período." /></div> : (
-        <ul className="mt-3 space-y-3">
-          {entries.map(([key, value]) => {
-            const label = title.includes('estado') ? (STATUS_LABELS[key] ?? key) : (PRIORITY_LABELS[key] ?? key)
+    <section className={panel}>
+      <h2 className="text-lg font-bold">{title}</h2>
+      {entries.length === 0 ? (
+        <div className="mt-3.5">
+          <EmptyState title="A API não retornou a distribuição para este período." />
+        </div>
+      ) : (
+        <ul className="mt-3.5 flex flex-col gap-3">
+          {entries.map(([key, count]) => {
+            const label = labels[key] ?? key
             return (
               <li key={key}>
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="text-sc-secondary">{label}</span>
-                  <strong className="font-numeric">{formatNumber(value)}</strong>
+                  <strong className="font-numeric font-semibold">{formatNumber(count)}</strong>
                 </div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sc-hover" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={maximum} aria-valuenow={value}>
-                  <div className="h-full rounded-full bg-sc-cyan" style={{ width: (value / maximum * 100) + '%' }} />
+                <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={maximum} aria-valuenow={count} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sc-hover">
+                  <div className={`h-full rounded-full ${bar}`} style={{ width: `${(count / maximum) * 100}%` }} />
                 </div>
               </li>
             )
@@ -65,6 +245,19 @@ function DistributionCard({ title, entries }: { title: string; entries: Array<[s
         </ul>
       )}
     </section>
+  )
+}
+
+function CountList({ items }: { items: readonly { label: string; value: number }[] }) {
+  return (
+    <dl className="mt-3.5 flex flex-col gap-2 text-sm">
+      {items.map((item) => (
+        <div key={item.label} className="flex items-center justify-between gap-3">
+          <dt className="text-sc-secondary">{item.label}</dt>
+          <dd className="font-numeric font-semibold">{formatNumber(item.value)}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -86,117 +279,183 @@ export function DashboardPage() {
     }
   }, [])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+  }, [load])
 
   return (
     <>
-      <PageHeader title="Acompanhamento preventivo" description="Resumo operacional calculado pela API para os pacientes aos quais sua conta possui concessão explícita de leitura.">
+      {/* Abertura da página: sem cartão, direto sobre o fundo. */}
+      <section className="flex flex-wrap items-end justify-between gap-4 px-1 pb-4 pt-3">
+        <div className="max-w-4xl">
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-status-info">Painel operacional</p>
+          <h1 className="mt-3 text-4xl font-bold tracking-tight">Acompanhamento preventivo</h1>
+          <p className="mt-3 text-base text-sc-secondary">
+            Medições realizadas fora do ambiente clínico, centralizadas para apoiar a equipe de saúde. Os números são calculados pela
+            API para os pacientes que a sua conta pode consultar, e a decisão final permanece humana.
+          </p>
+        </div>
         <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Atualizar
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Atualizar
         </Button>
-      </PageHeader>
+      </section>
 
       {loading && !summary ? <LoadingState label="Consultando o resumo operacional…" /> : null}
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
 
-      {summary && !loading ? (
+      {summary ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <SummaryCard title="Perfis cadastrados no escopo" value={summary.patients.registered_profiles} note={summary.patients.with_read_grant + ' pacientes com concessão de leitura · ' + summary.patients.active + ' ativos · ' + summary.patients.inactive + ' inativos'} icon={Users} />
-            <SummaryCard title="SmartBands associadas" value={summary.devices.currently_assigned} note={summary.devices.communication_state.updated + ' com recepção atualizada · ' + summary.devices.communication_state.no_update + ' sem atualização'} icon={Cpu} />
-            <SummaryCard title="Alertas pendentes agora" value={summary.alerts.pending_current} note={summary.alerts.pending_created_in_period + ' foram criados no período consultado'} icon={AlertTriangle} />
-            <SummaryCard title="Telemetrias recebidas" value={summary.telemetry.received_in_period} note="Recebimento no intervalo, agrupado pela API" icon={Activity} />
-          </div>
+          <section aria-label="Indicadores da unidade" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 wide:grid-cols-5">
+            {buildIndicators(summary).map((indicator) => (
+              <IndicatorCard key={indicator.title} indicator={indicator} />
+            ))}
+          </section>
 
-          <div className="grid gap-4 xl:grid-cols-2">
-            <DistributionCard title="Alertas por estado no período" entries={Object.entries(summary.alerts.by_status_created_in_period ?? {})} />
-            <DistributionCard title="Alertas por prioridade operacional no período" entries={Object.entries(summary.alerts.by_priority_created_in_period ?? {})} />
-          </div>
+          <section className={panel}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="fila-acompanhamento" className="text-lg font-bold">
+                Fila de acompanhamento
+              </h2>
+              <Link to="/triagem" className={panelLink}>
+                Abrir central de alertas
+              </Link>
+            </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
-            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
-              <h2 className="font-semibold">Comunicação das associações</h2>
-              <p className="mt-1 text-xs text-sc-muted">Estado derivado da última telemetria recebida após o início do vínculo atual.</p>
-              <div className="mt-3">
-                <MetricCount label="Atualizada" value={summary.devices.communication_state.updated} />
-                <MetricCount label="Sem atualização no intervalo configurado" value={summary.devices.communication_state.no_update} />
-                <MetricCount label="Aguardando primeira leitura" value={summary.devices.communication_state.awaiting_first_reading} />
+            {summary.alerts.recent.length === 0 ? (
+              <div className="mt-3.5">
+                <EmptyState title="Nenhum alerta criado no período." />
               </div>
-              <p className="mt-3 rounded-lg bg-sc-elevated p-3 text-xs leading-relaxed text-sc-muted">{summary.devices.communication_state_note}</p>
-              <Link to="/dispositivos" className="mt-3 inline-flex text-sm font-semibold text-sc-cyan hover:underline">Consultar dispositivos</Link>
-            </section>
+            ) : (
+              <div className="mt-3.5 overflow-x-auto">
+                <div role="table" aria-labelledby="fila-acompanhamento" className="flex min-w-[1220px] flex-col gap-3.5 font-numeric text-sm font-medium">
+                  <div role="row" className={`${queueColumns} text-xs font-bold text-sc-muted`}>
+                    <span role="columnheader">PACIENTE</span>
+                    <span role="columnheader">DISPOSITIVO</span>
+                    <span role="columnheader">RESUMO DO ALERTA</span>
+                    <span role="columnheader">CRIADO EM</span>
+                    <span role="columnheader">PRIORIDADE</span>
+                    <span role="columnheader" className="text-right">
+                      STATUS
+                    </span>
+                  </div>
 
-            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
-              <h2 className="font-semibold">Telemetria por métrica</h2>
-              <div className="mt-3">
-                {Object.entries(summary.telemetry.by_metric).map(([metric, count]) => (
-                  <MetricCount key={metric} label={metricLabel(metric)} value={count} />
-                ))}
-              </div>
-              <Link to="/indicadores" className="mt-3 inline-flex text-sm font-semibold text-sc-cyan hover:underline">Ver indicadores por período</Link>
-            </section>
-          </div>
-
-          <div className="grid gap-4 xl:grid-cols-2">
-            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-semibold">Alertas recentes</h2>
-                <Link to="/triagem" className="text-sm font-semibold text-sc-cyan hover:underline">Abrir central de alertas</Link>
-              </div>
-              {summary.alerts.recent.length === 0 ? <div className="mt-3"><EmptyState title="Nenhum alerta criado no período." /></div> : (
-                <ul className="mt-3 divide-y divide-sc-border-subtle">
                   {summary.alerts.recent.map((alert) => (
-                    <li key={alert.alert_id} className="py-3 first:pt-0">
-                      <Link to={'/triagem?patient_id=' + encodeURIComponent(alert.patient_id)} className="font-mono text-xs text-sc-cyan hover:underline">{alert.patient_id}</Link>
-                      <p className="mt-1 text-sm">{alert.summary}</p>
-                      <p className="mt-1 text-xs text-sc-muted">{PRIORITY_LABELS[alert.priority] ?? alert.priority} · {STATUS_LABELS[alert.status] ?? alert.status} · {formatDateTime(alert.created_at_utc)}</p>
-                    </li>
+                    <div key={alert.alert_id} role="row" className={`${queueColumns} ${row}`}>
+                      <span role="cell">
+                        <Link to={`/triagem?patient_id=${encodeURIComponent(alert.patient_id)}`} className={patientLink}>
+                          {alert.patient_id}
+                        </Link>
+                      </span>
+                      <span role="cell">{alert.device_id}</span>
+                      <span role="cell" className="font-sans">
+                        {alert.summary}
+                      </span>
+                      <span role="cell">{formatDateTime(alert.created_at_utc)}</span>
+                      <span role="cell">
+                        <Badge variant={priorityBadge[alert.priority] ?? 'neutral'}>{(PRIORITY_LABELS[alert.priority] ?? alert.priority).toUpperCase()}</Badge>
+                      </span>
+                      <span role="cell" className="flex justify-end">
+                        <Badge variant={statusBadge[alert.status] ?? 'neutral'}>{(STATUS_LABELS[alert.status] ?? alert.status).toUpperCase()}</Badge>
+                      </span>
+                    </div>
                   ))}
-                </ul>
-              )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className={panel}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="ultimas-medicoes" className="text-lg font-bold">
+                Últimas medições recebidas
+              </h2>
+              <Link to="/pacientes" className={panelLink}>
+                Consultar pacientes
+              </Link>
+            </div>
+
+            {summary.telemetry.recent.length === 0 ? (
+              <div className="mt-3.5">
+                <EmptyState title="Nenhuma medição recebida no intervalo." />
+              </div>
+            ) : (
+              <div className="mt-3.5 overflow-x-auto">
+                <div role="table" aria-labelledby="ultimas-medicoes" className="flex min-w-[900px] flex-col gap-3.5 font-numeric text-sm font-medium">
+                  <div role="row" className={`${readingColumns} text-xs font-bold text-sc-muted`}>
+                    <span role="columnheader">PACIENTE</span>
+                    <span role="columnheader">DISPOSITIVO</span>
+                    <span role="columnheader">MÉTRICA</span>
+                    <span role="columnheader">VALOR</span>
+                    <span role="columnheader" className="text-right">
+                      RECEBIDA EM
+                    </span>
+                  </div>
+
+                  {summary.telemetry.recent.map((record) => (
+                    <div key={record.record_id} role="row" className={`${readingColumns} ${row}`}>
+                      <span role="cell">
+                        <Link to={`/prontuario?patient_id=${encodeURIComponent(record.patient_id)}`} className={patientLink}>
+                          {record.patient_id}
+                        </Link>
+                      </span>
+                      <span role="cell">{record.device_id}</span>
+                      <span role="cell">{METRICS.find((metric) => metric.value === record.metric)?.label ?? record.metric}</span>
+                      <span role="cell" className={record.value === true ? 'text-status-danger' : ''}>
+                        {formatMetricValue(record.metric, record.value, record.unit)}
+                      </span>
+                      <span role="cell" className="text-right">
+                        {formatDateTime(record.received_at_utc)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <div className="grid gap-5 xl:grid-cols-2">
+            <Distribution title="Alertas por estado no período" counts={summary.alerts.by_status_created_in_period ?? {}} labels={STATUS_LABELS} bar="bg-metric-rose" />
+            <Distribution title="Alertas por prioridade operacional no período" counts={summary.alerts.by_priority_created_in_period ?? {}} labels={PRIORITY_LABELS} bar="bg-metric-amber" />
+          </div>
+
+          <div className="grid gap-5 xl:grid-cols-2">
+            <section className={panel}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold">Comunicação das SmartBands</h2>
+                <Link to="/dispositivos" className={panelLink}>
+                  Consultar dispositivos
+                </Link>
+              </div>
+              <p className="mt-1.5 text-sm text-sc-secondary">Estado derivado da última telemetria recebida após o início do vínculo atual.</p>
+              <CountList
+                items={[
+                  { label: 'Atualizada', value: summary.devices.communication_state.updated },
+                  { label: 'Sem atualização no intervalo configurado', value: summary.devices.communication_state.no_update },
+                  { label: 'Aguardando primeira leitura', value: summary.devices.communication_state.awaiting_first_reading },
+                ]}
+              />
+              {summary.devices.communication_state_note ? (
+                <p className="mt-3.5 rounded-[10px] border border-sc-border bg-sc-elevated p-3 text-xs text-sc-muted">{summary.devices.communication_state_note}</p>
+              ) : null}
             </section>
 
-            <section className="rounded-2xl border border-sc-border bg-sc-surface p-5">
+            <section className={panel}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-semibold">Últimas medições recebidas</h2>
-                <Link to="/pacientes" className="text-sm font-semibold text-sc-cyan hover:underline">Consultar pacientes</Link>
+                <h2 className="text-lg font-bold">Telemetria por métrica</h2>
+                <Link to="/indicadores" className={panelLink}>
+                  Ver indicadores por período
+                </Link>
               </div>
-              {summary.telemetry.recent.length === 0 ? <div className="mt-3"><EmptyState title="Nenhuma medição recebida no intervalo." /></div> : (
-                <ul className="mt-3 divide-y divide-sc-border-subtle">
-                  {summary.telemetry.recent.map((record) => (
-                    <li key={record.record_id} className="py-3 first:pt-0">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <Link to={'/prontuario?patient_id=' + encodeURIComponent(record.patient_id)} className="font-mono text-xs text-sc-cyan hover:underline">{record.patient_id}</Link>
-                        <strong className="font-numeric text-sm">{formatTelemetry(record.metric, record.value, record.unit)}</strong>
-                      </div>
-                      <p className="mt-1 text-xs text-sc-muted">{record.device_id} · recebida {formatDateTime(record.received_at_utc)}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <CountList items={METRICS.map((metric) => ({ label: metric.label, value: summary.telemetry.by_metric[metric.value] ?? 0 }))} />
             </section>
           </div>
 
-          <p className="text-xs text-sc-muted">Período: {formatDateTime(summary.period.from_utc)} até {formatDateTime(summary.period.to_utc)} (fim exclusivo). Calculado em {formatDateTime(summary.computed_at_utc)}.</p>
+          <p className="px-1 text-xs text-sc-muted">
+            Período: {formatDateTime(summary.period.from_utc)} até {formatDateTime(summary.period.to_utc)} (fim exclusivo). Calculado em{' '}
+            {formatDateTime(summary.computed_at_utc)}.
+          </p>
         </>
       ) : null}
     </>
   )
-}
-
-function metricLabel(metric: string) {
-  const labels: Record<string, string> = {
-    spo2: 'SpO₂', heart_rate: 'Frequência cardíaca', temperature: 'Temperatura',
-    blood_pressure: 'Pressão arterial', fall_sensor: 'Sensor de queda', panic_button: 'Botão de pânico',
-  }
-  return labels[metric] ?? metric
-}
-
-function formatTelemetry(metric: string, value: unknown, unit: string | null) {
-  if (metric === 'blood_pressure' && typeof value === 'object' && value !== null && 'systolic' in value && 'diastolic' in value) {
-    const pressure = value as { systolic: number; diastolic: number }
-    return pressure.systolic + '/' + pressure.diastolic + ' mmHg'
-  }
-  if (typeof value === 'boolean') return value ? 'Acionado' : 'Não acionado'
-  return String(value) + (unit ? ' ' + unit : '')
 }

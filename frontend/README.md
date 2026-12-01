@@ -37,7 +37,7 @@ Abra `http://127.0.0.1:5173`. Use o mesmo hostname nos dois lados (`127.0.0.1` o
 
 | Rota | Tela | Dados/ações |
 |---|---|---|
-| `/` | Painel operacional | `GET /api/v1/dashboard/summary`; pacientes, dispositivos, alertas pendentes, telemetria recente e data de cálculo |
+| `/` | Painel (visual do Figma) | `GET /api/v1/dashboard/summary`; cinco cartões de indicadores, fila de acompanhamento, últimas medições, distribuições de alertas e data de cálculo |
 | `/pacientes` | Pacientes | `GET /api/v1/patients`, pesquisa, paginação, cadastro e atualização |
 | `/pacientes/:patientId` | Perfil do paciente | `GET /api/v1/patients/detail?patient_id=` e atalhos para histórico, dispositivos e alertas |
 | `/dispositivos` | SmartBands | Listagem/detalhe, metadados, associação, reassociação e encerramento de vínculo |

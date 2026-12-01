@@ -1,8 +1,38 @@
 import { LogOut } from 'lucide-react'
-import { Outlet } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../auth/AuthProvider'
 import { BrandLogo } from '../components/BrandLogo'
 import { HeaderNav, separatorLine, tabBase, tabIdle } from './HeaderNav'
+import { isCurrentSection, matchesPath, sections } from './navigation'
+
+/** Páginas da seção atual, quando ela tem mais de uma (por exemplo, Pacientes e SmartBands). */
+function SectionPages() {
+  const { pathname } = useLocation()
+  const pages = sections.find((section) => isCurrentSection(section, pathname))?.pages
+  if (!pages) return null
+
+  return (
+    <nav aria-label="Páginas da seção" className="flex flex-wrap items-center gap-1 px-1">
+      {pages.map((page) => {
+        const current = matchesPath(page.path, pathname)
+        return (
+          <Link
+            key={page.path}
+            to={page.path}
+            aria-current={current ? 'page' : undefined}
+            className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+              current
+                ? 'border-sc-border bg-sc-elevated font-bold text-sc-primary'
+                : 'border-transparent font-medium text-sc-secondary hover:bg-sc-hover hover:text-sc-primary'
+            }`}
+          >
+            {page.label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
 
 /** Moldura das páginas privadas: cabeçalho com a marca e a navegação, conteúdo e aviso de privacidade. */
 export function AppShell() {
@@ -33,6 +63,7 @@ export function AppShell() {
         </div>
 
         <main className="flex flex-col gap-5">
+          <SectionPages />
           <Outlet />
         </main>
 

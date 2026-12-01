@@ -61,6 +61,8 @@ function simulateLayout(navWidth: number) {
 }
 
 function renderApp(path = '/') {
+  // Sem rede nos testes: uma API local ligada responderia 401 e encerraria a sessão no meio do teste.
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider adapter={adapter}>
@@ -77,7 +79,7 @@ describe('menu "Mais" do cabeçalho', () => {
     simulateLayout(2000)
     renderApp()
     const nav = await screen.findByRole('navigation', { name: 'Navegação principal' })
-    expect(within(nav).getAllByRole('link')).toHaveLength(9)
+    expect(within(nav).getAllByRole('link')).toHaveLength(6)
     expect(within(nav).queryByRole('button', { name: 'Mais' })).not.toBeInTheDocument()
   })
 
@@ -90,23 +92,20 @@ describe('menu "Mais" do cabeçalho', () => {
     const more = within(nav).getByRole('button', { name: 'Mais' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Painel operacional',
-      'Pacientes',
-      'SmartBands',
+      'Painel & Indicadores',
+      'Prontuário & 5 Sensores',
+      'Pacientes & Dispositivos',
     ])
 
     await user.click(more)
     expect(more).toHaveAttribute('aria-expanded', 'true')
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Painel operacional',
-      'Pacientes',
-      'SmartBands',
-      'Prontuário',
-      'Alertas',
-      'Indicadores',
-      'Relatórios IA',
-      'Regras',
-      'Auditoria',
+      'Painel & Indicadores',
+      'Prontuário & 5 Sensores',
+      'Pacientes & Dispositivos',
+      'Triagem Determinística',
+      'Console IoT & Simulador',
+      'Auditoria, RBAC & IA',
     ])
   })
 
@@ -117,9 +116,9 @@ describe('menu "Mais" do cabeçalho', () => {
     const nav = await screen.findByRole('navigation', { name: 'Navegação principal' })
 
     await user.click(within(nav).getByRole('button', { name: 'Mais' }))
-    await user.click(within(nav).getByRole('link', { name: 'Relatórios IA' }))
+    await user.click(within(nav).getByRole('link', { name: 'Console IoT & Simulador' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios de apoio por IA' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Simulador SmartBand' })).toBeInTheDocument()
     const more = within(nav).getByRole('button', { name: 'Mais' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
     expect(more.className).toContain('sc-tab-active')
@@ -158,6 +157,6 @@ describe('menu "Mais" do cabeçalho', () => {
 
     expect(within(nav).queryAllByRole('link')).toHaveLength(0)
     await user.click(within(nav).getByRole('button', { name: 'Mais' }))
-    expect(within(nav).getAllByRole('link')).toHaveLength(9)
+    expect(within(nav).getAllByRole('link')).toHaveLength(6)
   })
 })

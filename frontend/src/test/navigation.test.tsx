@@ -62,19 +62,48 @@ function renderApp(initialPath: string, restored: Session | null = session) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('navegação da aplicação', () => {
-  it('mostra as seções definidas e marca o painel como atual', async () => {
+  it('mostra as seis seções do cabeçalho e marca o painel como atual', async () => {
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Navegação principal' })
     for (const { label } of sections) expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'Painel operacional' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Painel & Indicadores' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Triagem Determinística' })).not.toHaveAttribute('aria-current')
   })
 
   it('abre a central de alertas pela navegação', async () => {
     const user = userEvent.setup()
     renderApp('/')
-    await user.click(await screen.findByRole('link', { name: 'Alertas' }))
+    await user.click(await screen.findByRole('link', { name: 'Triagem Determinística' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Central de alertas' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Alertas' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Triagem Determinística' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it.each([
+    ['/indicadores', 'Painel & Indicadores', 'Indicadores'],
+    ['/dispositivos', 'Pacientes & Dispositivos', 'SmartBands'],
+    ['/pacientes/pat-synth-01', 'Pacientes & Dispositivos', 'Pacientes'],
+    ['/regras', 'Triagem Determinística', 'Regras'],
+    ['/relatorios-ia', 'Auditoria, RBAC & IA', 'Relatórios IA'],
+  ])('a rota %s mantém a aba %s ativa e marca a página %s', async (path, tab, page) => {
+    renderApp(path)
+    const nav = await screen.findByRole('navigation', { name: 'Navegação principal' })
+    expect(within(nav).getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page')
+    const pages = screen.getByRole('navigation', { name: 'Páginas da seção' })
+    expect(within(pages).getByRole('link', { name: page })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('leva às páginas da seção pelos atalhos abaixo do cabeçalho', async () => {
+    const user = userEvent.setup()
+    renderApp('/pacientes')
+    const pages = await screen.findByRole('navigation', { name: 'Páginas da seção' })
+    await user.click(within(pages).getByRole('link', { name: 'SmartBands' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dispositivos SmartBand' })).toBeInTheDocument()
+  })
+
+  it('não mostra atalhos em seção de página única', async () => {
+    renderApp('/prontuario')
+    await screen.findByRole('heading', { level: 1, name: 'Prontuário de telemetria' })
+    expect(screen.queryByRole('navigation', { name: 'Páginas da seção' })).not.toBeInTheDocument()
   })
 
   it.each([
