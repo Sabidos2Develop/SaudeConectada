@@ -146,7 +146,7 @@ export function AlertsPage() {
       {notice && <p role="status" className="rounded-xl border border-status-success/35 bg-status-success/10 p-3 text-sm text-status-success">{notice}</p>}
       {error && <ErrorState message={error} onRetry={() => void load()} />}
       {loading ? <LoadingState label="Consultando alertas…" /> : null}
-      {searched && !loading && !error && rows.length === 0 ? <EmptyState title="Nenhum alerta encontrado para esse paciente e período." /> : null}
+      {patientId.trim() && !loading && !error && rows.length === 0 ? <EmptyState title="Nenhum alerta encontrado para esse paciente e período." /> : null}
 
       {!loading && !error && rows.length > 0 && (
         <section className="overflow-hidden rounded-2xl border border-sc-border bg-sc-surface">
