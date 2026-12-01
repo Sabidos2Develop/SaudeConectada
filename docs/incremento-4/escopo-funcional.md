@@ -2,7 +2,7 @@
 
 - **Issue de planejamento:** [#58](https://github.com/Sabidos2Develop/SaudeConectada/issues/58)
 - **Incremento:** 4 — Aplicação Web e indicadores operacionais
-- **Versão:** 0.2 — revisão de consistência com a main em 01/12/2026
+- **Versão:** 0.3 — revisão de consistência com a main em 01/12/2026
 - **Estado:** **MINUTA NÃO APROVADA EM SUA TOTALIDADE**. A baseline e a API mínima de pacientes (#60) foram implementadas; o filtro de histórico por dispositivo (#62) foi integrado; os controles de segurança do modo local (#25) foram concluídos. Permanecem decisões de Produto e validações de Backend, Front-end e QA, especialmente para dispositivos (#61), dashboard (#63), indicadores (#64) e conclusão/QA da aplicação Front-end (#65). A stack já adotada está registrada na seção 8.
 - **Base técnica:** Backend PHP 8, MariaDB 11.4, SC-TELEMETRY v1.0, SC-ALERTS v1.0, sessões de usuário, concessões por paciente e autenticação de SmartBands.
 - **Operação atual:** exclusivamente na máquina local, com serviços vinculados a loopback e dados sintéticos. Não há publicação na LAN ou Internet neste incremento.
@@ -257,7 +257,7 @@ Não bloquear o filtro de histórico da #62 por decisões cadastrais independent
 - Dashboard/relatórios usam endpoints agregados do Backend (#63/#64), não consultas SQL no navegador.
 - Não criar um segundo backend nem dependência síncrona do frontend com tabelas.
 
-**Stack de Front-end:** pendente de confirmação pelo responsável/Front-end na Issue #65. A recomendação é escolher uma única stack e um build simples, sem serviço de backend adicional; registrar a decisão antes da estrutura base.
+**Stack de Front-end adotada e integrada:** React 19, TypeScript, Vite 6, Tailwind CSS 4, React Router 7, Vitest e Testing Library foram integrados pela PR #90; a autenticação oficial foi integrada pela PR #92. A escolha da stack, portanto, não está pendente de confirmação. A Issue #65 permanece aberta para concluir os módulos, componentes, navegação, responsividade, cliente da API e QA. Não substituir a stack sem justificativa técnica e revisão explícita.
 
 ## 11. Segurança e privacidade — execução exclusivamente local
 
@@ -278,7 +278,7 @@ HTTP por loopback é adequado ao escopo local. DNS público, certificado de Inte
 
 | Ordem | Issue | Entrega | Estado e pré-condições atuais |
 |---:|---:|---|---|
-| 0 | #58 | Escopo funcional e mapa de telas/jornadas | Esta minuta segue em Draft; ainda faltam aprovações de Produto, Backend, Front-end e QA para decisões abertas |
+| 0 | #58 | Escopo funcional e mapa de telas/jornadas | Esta minuta editorial permanece em revisão e ainda não foi aprovada como baseline. Essa classificação do documento não descreve nem determina o estado Draft da PR #79. Ainda faltam aprovações de Produto, Backend, Front-end e QA para as decisões abertas |
 | 1 | #59 | Catálogo/contratos de integração | PR #77 integrada; PR #86 está em Draft com catálogo v1.1, mas sua fotografia antecede as integrações posteriores de segurança e histórico. Atualizar/reconciliar e obter revisão de Front-end/QA |
 | 2 | #62 | Filtro por dispositivo no histórico | Filtro `device_id` integrado pela PR #91; Workflow #73 passou. Issue #62 continua aberta para validação dos demais critérios (seis métricas, limites temporais, paginação e regressões) |
 | 3 | #60 | API e modelo mínimo de pacientes | Migration, CRUD e rotas implementados pela PR #81 e integrados. Issue #60 continua aberta no GitHub; manter evidências e confirmar o aceite administrativo sem reimplementar o que já está na `main` |
