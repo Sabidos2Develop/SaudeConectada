@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --sc-bg-canvas: #070b12;
+  --sc-bg-surface: #0d1520;
+  --sc-bg-elevated: #131e2e;
+  --sc-bg-hover: #1a293e;
+  --sc-border: #1e2e42;
+  --sc-border-subtle: #152232;
+  --sc-text-primary: #f1f5f9;
+  --sc-text-secondary: #b8c4d6;
+  --sc-text-muted: #94a3b8;
+  --sc-brand-emerald: #10b981;
+  --sc-brand-cyan: #06b6d4;
+  --sc-brand-indigo: #6366f1;
+  --sc-gradient-brand-start: #0fa8e6;
+  --sc-gradient-brand-end: #2bd1bf;
+  --sc-signal-heart: #e88493;
+  --sc-signal-oxygen: #3fbed1;
+  --sc-signal-temperature: #ddb242;
+  --sc-signal-pressure: #af9bea;
+  /* Valores e barras de métricas: versões menos saturadas das cores de marca e de status. */
+  --sc-metric-emerald: #30cc98;
+  --sc-metric-cyan: #57d0e4;
+  --sc-metric-indigo: #7779dd;
+  --sc-metric-rose: #db586f;
+  --sc-metric-amber: #ffd154;
+  --sc-status-success: #34d399;
+  --sc-status-warning: #f59e0b;
+  --sc-status-danger: #ff4363;
+  --sc-status-info: #38bdf8;
+  --sc-icon-default: var(--sc-text-secondary);
+}
+
+@theme {
+  --color-sc-canvas: var(--sc-bg-canvas);
+  --color-sc-surface: var(--sc-bg-surface);
+  --color-sc-elevated: var(--sc-bg-elevated);
+  --color-sc-hover: var(--sc-bg-hover);
+  --color-sc-border: var(--sc-border);
+  --color-sc-border-subtle: var(--sc-border-subtle);
+  --color-sc-primary: var(--sc-text-primary);
+  --color-sc-secondary: var(--sc-text-secondary);
+  --color-sc-muted: var(--sc-text-muted);
+  --color-sc-emerald: var(--sc-brand-emerald);
+  --color-sc-cyan: var(--sc-brand-cyan);
+  --color-sc-indigo: var(--sc-brand-indigo);
+  --color-sc-gradient-start: var(--sc-gradient-brand-start);
+  --color-sc-gradient-end: var(--sc-gradient-brand-end);
+  --color-signal-heart: var(--sc-signal-heart);
+  --color-signal-oxygen: var(--sc-signal-oxygen);
+  --color-signal-temperature: var(--sc-signal-temperature);
+  --color-signal-pressure: var(--sc-signal-pressure);
+  --color-metric-emerald: var(--sc-metric-emerald);
+  --color-metric-cyan: var(--sc-metric-cyan);
+  --color-metric-indigo: var(--sc-metric-indigo);
+  --color-metric-rose: var(--sc-metric-rose);
+  --color-metric-amber: var(--sc-metric-amber);
+  --color-status-success: var(--sc-status-success);
+  --color-status-warning: var(--sc-status-warning);
+  --color-status-danger: var(--sc-status-danger);
+  --color-status-info: var(--sc-status-info);
+  --color-sc-icon: var(--sc-icon-default);
+  /* Fontes servidas pelo próprio projeto (pacotes @fontsource-variable, importados em main.tsx). */
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-numeric: "Manrope Variable", Manrope, "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /*
+   * Escala tipográfica do Figma (variáveis font/size/* e a altura de linha de cada estilo).
+   * O texto base é 16 px. Substitui a escala padrão do Tailwind (text-md e text-2xs não existem nela).
+   */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.125rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.5rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+  --radius-card: 1rem;
+  /* Largura a partir da qual o cabeçalho cabe em uma linha e os cinco indicadores ficam lado a lado. */
+  /* Em rem (1400 px), como os demais breakpoints, para o Tailwind ordenar as regras corretamente. */
+  --breakpoint-wide: 87.5rem;
+}
+
+/* Em @layer base para que as utilitárias do Tailwind (tamanho e peso de fonte) prevaleçam. */
+@layer base {
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 360px; min-height: 100vh; background: var(--sc-bg-canvas); color: var(--sc-text-primary); }
+  button, input, select { font: inherit; }
+
+  /*
+   * O cursor de texto (a barra em "I" do mouse e o traço piscante) só aparece onde se digita.
+   * Nos demais textos o ponteiro é a seta comum; o texto continua selecionável para cópia.
+   */
+  body { cursor: default; caret-color: transparent; }
+  input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="file"], [type="color"]),
+  textarea,
+  [contenteditable]:not([contenteditable="false"]) { cursor: text; caret-color: auto; }
+  :focus-visible { outline: 2px solid var(--sc-brand-cyan); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--sc-brand-emerald) 35%, transparent); }
+}
+
+/* Aba ativa do cabeçalho (Figma): gradiente da marca a 14% no fundo, sem contorno. */
+@utility sc-tab-active {
+  border-color: transparent;
+  background-origin: border-box;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sc-gradient-brand-start) 14%, transparent),
+    color-mix(in srgb, var(--sc-gradient-brand-end) 14%, transparent)
+  );
+}
+
+/*
+ * Fundo de cartão com o degradê da marca no topo (estilo "surface/card-gradient" do Figma):
+ * azul a 20% no topo, verde-água a 8% a um terço da altura, sumindo aos 70%.
+ */
+@utility sc-card-gradient {
+  background-color: var(--sc-bg-surface);
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--sc-gradient-brand-start) 20%, transparent) 0%,
+    color-mix(in srgb, var(--sc-gradient-brand-end) 8%, transparent) 35%,
+    color-mix(in srgb, var(--sc-gradient-brand-end) 0%, transparent) 70%
+  );
+}
