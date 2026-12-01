@@ -16,7 +16,6 @@ final class UserSessionService
     private ?PDO $connection = null;
     private ?array $principal = null;
     private ?string $sessionToken = null;
-    private bool $requestBound = false;
 
     public function __construct(?Closure $connectionFactory = null)
     {
@@ -35,7 +34,6 @@ final class UserSessionService
         $this->connection = null;
         $this->principal = null;
         $this->sessionToken = null;
-        $this->requestBound = true;
 
         $token = $this->readSessionCookie($request);
         if ($token === null) {
@@ -45,7 +43,7 @@ final class UserSessionService
         $tokenHash = hash('sha256', $token, true);
         $pdo = $this->connection();
         $statement = $pdo->prepare(
-            'SELECT s.user_id, s.revoked_at_utc, s.idle_expires_at_utc, s.absolute_expires_at_utc,
+            'SELECT s.user_id, s.revoked_at_utc,
                     u.login_identifier, u.display_name, u.role, u.status
              FROM user_sessions s
              INNER JOIN users u ON u.user_id = s.user_id
@@ -56,11 +54,12 @@ final class UserSessionService
         $statement->execute();
         $row = $statement->fetch();
 
-        if (!is_array($row)) {
+        if (!is_array($row) || $row['revoked_at_utc'] !== null) {
             return null;
         }
 
-        if ($row['revoked_at_utc'] !== null || $row['status'] !== 'active') {
+        if ($row['status'] !== 'active') {
+            $this->revokeHash($tokenHash, 'user_inactive');
             return null;
         }
 
@@ -74,13 +73,7 @@ final class UserSessionService
         $validity->execute();
 
         if ((int) $validity->fetchColumn() !== 1) {
-            $revoke = $pdo->prepare(
-                "UPDATE user_sessions
-                 SET revoked_at_utc = UTC_TIMESTAMP(6), revoked_reason = 'session_expired'
-                 WHERE session_token_hash = :token_hash AND revoked_at_utc IS NULL"
-            );
-            $revoke->bindValue(':token_hash', $tokenHash, PDO::PARAM_LOB);
-            $revoke->execute();
+            $this->revokeHash($tokenHash, 'session_expired');
             return null;
         }
 
@@ -128,11 +121,7 @@ final class UserSessionService
         $hashToVerify = is_array($row) ? (string) $row['password_hash'] : $dummyHash;
         $passwordValid = password_verify($password, $hashToVerify);
 
-        if (
-            !is_array($row)
-            || !$passwordValid
-            || $row['status'] !== 'active'
-        ) {
+        if (!is_array($row) || !$passwordValid || $row['status'] !== 'active') {
             $this->recordAudit('anonymous', null, 'user_login', 'user', null, 'denied');
             return null;
         }
@@ -235,18 +224,7 @@ final class UserSessionService
         }
 
         $pdo = $this->connection();
-        $statement = $pdo->prepare(
-            "UPDATE user_sessions
-             SET revoked_at_utc = UTC_TIMESTAMP(6), revoked_reason = 'user_logout'
-             WHERE session_token_hash = :token_hash AND revoked_at_utc IS NULL"
-        );
-        $statement->bindValue(
-            ':token_hash',
-            hash('sha256', $this->sessionToken, true),
-            PDO::PARAM_LOB
-        );
-        $statement->execute();
-
+        $this->revokeHash(hash('sha256', $this->sessionToken, true), 'user_logout');
         $this->recordAudit(
             'user',
             $this->principal['user_id'],
@@ -332,7 +310,29 @@ final class UserSessionService
     {
         $environment = getenv('SAUDE_CONECTADA_APP_ENV');
 
+        // The HTTP bootstrap may clear a cookie before the DB connection (and
+        // dotenv loader) is invoked. Resolve this one setting from the same root .env.
+        if ($environment === false) {
+            $dotenv = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . '.env';
+            if (is_file($dotenv) && is_readable($dotenv)) {
+                $lines = file($dotenv, FILE_IGNORE_NEW_LINES);
+                if (is_array($lines)) {
+                    foreach ($lines as $line) {
+                        if (preg_match('/\ASA UDE_CONECTADA_APP_ENV\s*=\s*(.*)\z/', $line, $matches) === 1) {
+                            $environment = trim($matches[1], " \t\n\r\0\x0B\"'");
+                            break;
+                        }
+                        if (preg_match('/\ASA UDE_CONECTADA_APP_ENV\s*=\s*(.*)\z/', $line, $matches) === 1) {
+                            $environment = trim($matches[1], " \t\n\r\0\x0B\"'");
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         return $environment === false
+            || $environment === null
             || in_array(strtolower(trim((string) $environment)), ['development', 'test'], true);
     }
 
@@ -347,6 +347,18 @@ final class UserSessionService
         }
 
         return $this->connection;
+    }
+
+    private function revokeHash(string $tokenHash, string $reason): void
+    {
+        $statement = $this->connection()->prepare(
+            'UPDATE user_sessions
+             SET revoked_at_utc = UTC_TIMESTAMP(6), revoked_reason = :reason
+             WHERE session_token_hash = :token_hash AND revoked_at_utc IS NULL'
+        );
+        $statement->bindValue(':token_hash', $tokenHash, PDO::PARAM_LOB);
+        $statement->bindValue(':reason', $reason);
+        $statement->execute();
     }
 
     private function recordAudit(
