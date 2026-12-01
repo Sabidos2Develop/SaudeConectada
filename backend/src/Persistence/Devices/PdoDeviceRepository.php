@@ -233,17 +233,19 @@ final class PdoDeviceRepository implements DeviceRepositoryInterface
                 }
             }
 
+            $startedAtUtc = (string) $pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
             $insert = $pdo->prepare(
                 'INSERT INTO device_patient_assignments (
                     device_id, patient_id, assigned_by_user_id, started_at_utc
                  ) VALUES (
-                    :device_id, :patient_id, :actor_id, UTC_TIMESTAMP(6)
+                    :device_id, :patient_id, :actor_id, :started_at_utc
                  )'
             );
             $insert->execute([
                 'device_id' => $deviceId,
                 'patient_id' => $patientId,
                 'actor_id' => $actorId,
+                'started_at_utc' => $startedAtUtc,
             ]);
             $assignmentId = (string) $pdo->lastInsertId();
 
@@ -258,7 +260,7 @@ final class PdoDeviceRepository implements DeviceRepositoryInterface
                 'assignment_id' => $assignmentId,
                 'device_id' => $deviceId,
                 'patient_id' => $patientId,
-                'started_at_utc' => $this->currentDeviceAssignmentStart($assignmentId),
+                'started_at_utc' => $this->formatUtc($startedAtUtc),
                 'ended_at_utc' => null,
                 'replaced_assignments' => count($conflicts),
             ];
