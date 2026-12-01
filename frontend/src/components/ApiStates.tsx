@@ -40,22 +40,35 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat('pt-BR').format(value)
 }
 
+function localDayString(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return year + '-' + month + '-' + day
+}
+
 export function todayInput(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localDayString(new Date())
 }
 
 export function daysAgoInput(days: number): string {
   const date = new Date()
-  date.setUTCDate(date.getUTCDate() - days)
-  return date.toISOString().slice(0, 10)
+  date.setDate(date.getDate() - days)
+  return localDayString(date)
+}
+
+function localMidnightAsUtc(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  const localMidnight = new Date(year, month - 1, date, 0, 0, 0, 0)
+  return localMidnight.toISOString().replace('.000Z', '.000000Z')
 }
 
 export function startOfUtcDay(day: string): string {
-  return day + 'T00:00:00.000000Z'
+  // Date input represents the user's civil day; convert that local midnight to UTC.
+  return localMidnightAsUtc(day)
 }
 
 export function startOfNextUtcDay(day: string): string {
-  const date = new Date(day + 'T00:00:00.000Z')
-  date.setUTCDate(date.getUTCDate() + 1)
-  return date.toISOString().replace('.000Z', '.000000Z')
+  const [year, month, date] = day.split('-').map(Number)
+  return localMidnightAsUtc(localDayString(new Date(year, month - 1, date + 1, 0, 0, 0, 0)))
 }
