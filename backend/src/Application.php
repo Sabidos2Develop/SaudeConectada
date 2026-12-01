@@ -8,6 +8,7 @@ use Closure;
 use PDO;
 use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
 use SaudeConectada\Backend\Alerts\Security\AnonymousAlertAccessContext;
+use SaudeConectada\Backend\Controllers\AuthController;
 use SaudeConectada\Backend\Controllers\HealthController;
 use SaudeConectada\Backend\Controllers\AlertListController;
 use SaudeConectada\Backend\Controllers\AlertDetailController;
@@ -31,12 +32,16 @@ use SaudeConectada\Backend\Persistence\Alerts\PdoAlertRepository;
 use SaudeConectada\Backend\Persistence\Patients\PatientRepositoryInterface;
 use SaudeConectada\Backend\Persistence\Patients\PdoPatientRepository;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
+use SaudeConectada\Backend\Security\PdoAuthenticatedUserContext;
+use SaudeConectada\Backend\Security\UserSessionService;
 use SaudeConectada\Backend\Validation\Telemetry\TelemetryMessageValidator;
 
 final class Application
 {
     private Router $router;
     private CorsPolicy $corsPolicy;
+    private UserSessionService $userSessions;
+    private ?PdoAuthenticatedUserContext $userContext = null;
 
     public function __construct(
         ?CorsPolicy $corsPolicy = null,
@@ -54,12 +59,21 @@ final class Application
             static fn (): PDO => PdoConnectionFactory::fromEnvironment()
         );
 
-        $accessContext = $alertAccessContext ?? new AnonymousAlertAccessContext();
+        $this->userSessions = new UserSessionService();
+
+        if ($alertAccessContext === null && $patientAccessContext === null) {
+            // One server-resolved identity is shared by alert and patient authorization.
+            $this->userContext = new PdoAuthenticatedUserContext($this->userSessions);
+            $accessContext = $this->userContext;
+            $patientAccess = $this->userContext;
+        } else {
+            // Keep explicit test doubles compatible; omitted contexts still fail closed.
+            $accessContext = $alertAccessContext ?? new AnonymousAlertAccessContext();
+            $patientAccess = $patientAccessContext ?? new AnonymousPatientAccessContext();
+        }
+
         $alertFactory = $alertRepositoryFactory ?? static fn (): AlertRepositoryInterface =>
             new PdoAlertRepository(PdoConnectionFactory::fromEnvironment());
-
-        // Patient routes fail closed until Issue #25 injects a real authenticated context.
-        $patientAccess = $patientAccessContext ?? new AnonymousPatientAccessContext();
         $patientFactory = $patientRepositoryFactory ?? static fn (): PatientRepositoryInterface =>
             new PdoPatientRepository(static fn (): PDO => PdoConnectionFactory::fromEnvironment());
 
@@ -74,6 +88,12 @@ final class Application
             '/api/v1/telemetry',
             new TelemetryController(new TelemetryMessageValidator(), $repository)
         );
+
+        $auth = new AuthController($this->userSessions);
+        $this->router->add('POST', '/api/v1/auth/login', [$auth, 'login']);
+        $this->router->add('GET', '/api/v1/auth/me', [$auth, 'me']);
+        $this->router->add('POST', '/api/v1/auth/logout', [$auth, 'logout']);
+
         $this->router->add('GET', '/api/v1/alerts', new AlertListController($alertFactory, $accessContext));
         $this->router->add('GET', '/api/v1/alerts/detail', new AlertDetailController($alertFactory, $accessContext));
         $this->router->add('POST', '/api/v1/alerts/review', new AlertReviewController($alertFactory, $accessContext));
@@ -88,7 +108,31 @@ final class Application
     {
         return $this->corsPolicy->handle(
             $request,
-            fn (Request $incomingRequest): Response => $this->router->dispatch($incomingRequest)
+            function (Request $incomingRequest): Response {
+                if ($this->userContext !== null) {
+                    $this->userContext->bindRequest($incomingRequest);
+                } else {
+                    $this->userSessions->bindRequest($incomingRequest);
+                }
+
+                // Any browser mutation authenticated by a session cookie must
+                // carry the session-bound CSRF token. Login is the only exception.
+                if (
+                    in_array($incomingRequest->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+                    && $incomingRequest->path() !== '/api/v1/auth/login'
+                    && $this->userSessions->currentPrincipal() !== null
+                    && !$this->userSessions->csrfIsValid($incomingRequest)
+                ) {
+                    return Response::json([
+                        'error' => [
+                            'code' => 'csrf_validation_failed',
+                            'message' => 'A validação CSRF falhou.',
+                        ],
+                    ], 403, ['Cache-Control' => 'no-store']);
+                }
+
+                return $this->router->dispatch($incomingRequest);
+            }
         );
     }
 }

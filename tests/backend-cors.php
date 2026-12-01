@@ -61,7 +61,8 @@ expectCors($preflight->statusCode() === 204, 'Preflight permitido deve retornar 
 expectCors($preflight->body() === '', 'Resposta preflight não deve ter corpo.');
 expectCors($preflight->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Preflight deve autorizar a origem exata.');
 expectCors($preflight->header('Access-Control-Allow-Methods') === 'GET, POST', 'Preflight deve informar GET e POST.');
-expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept', 'Preflight deve informar os cabeçalhos permitidos.');
+expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept, X-CSRF-Token', 'Preflight deve informar os cabeçalhos permitidos.');
+expectCors($preflight->header('Access-Control-Allow-Credentials') === 'true', 'CORS deve habilitar credenciais somente para origem permitida.');
 expectCors($preflight->header('Access-Control-Max-Age') === '600', 'Preflight deve definir cache de curta duração.');
 $tests++;
 
@@ -93,6 +94,7 @@ $allowedGet = $application->handle(new Request(
 expectCors($allowedGet->statusCode() === 200, 'GET válido de origem autorizada deve retornar HTTP 200.');
 expectCors($allowedGet->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Resposta GET deve autorizar a origem exata.');
 expectCors($allowedGet->header('Vary') === 'Origin', 'Resposta GET deve variar pelo cabeçalho Origin.');
+expectCors($allowedGet->header('Access-Control-Allow-Credentials') === 'true', 'Resposta CORS deve permitir credenciais para origem autorizada.');
 $tests++;
 
 // Allowed browser POST receives CORS headers on the actual API response.

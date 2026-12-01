@@ -192,8 +192,26 @@ O contexto padrão \`AnonymousPatientAccessContext\` nega acesso anônimo. A apl
 A migration 0003 cria \`patients\` sem FKs para \`telemetry_records\` ou \`alerts\`. IDs históricos continuam consultáveis mesmo sem perfil. Execute \`php backend/bin/migrate.php up\` para aplicar; o rollback 0003 remove somente \`patients\`. Consulte [contrato HTTP de pacientes](../docs/api/patient-http-api-v1.md).
 
 
-## Segurança transversal — Issue #25 (fundação em implementação)
+## Segurança transversal — Issue #25
 
-A migration 0004 adiciona a base persistente de usuários, sessões, concessões por paciente, dispositivos, credenciais, associações, idempotência e auditoria. Tokens de sessão e de dispositivo devem ser armazenados somente como hash SHA-256 binário; o segredo bruto não é gravado no banco.
+A migration 0004 adiciona a fundação persistente de identidade, sessões, concessões por paciente, dispositivos, credenciais, associações, idempotência e auditoria. Tokens de sessão e de dispositivo são persistidos somente como hash SHA-256 binário; segredos brutos não são gravados no banco.
 
-Esta entrega de schema não habilita autenticação nem altera o comportamento deny-by-default atual. As rotas continuam restritas ao ambiente local/controlado até a integração das camadas de autenticação e autorização, proteções operacionais, testes independentes e aprovação final da Issue #25.
+### Autenticação de usuários
+
+A etapa de autenticação de usuários e sessões está sendo implementada na branch `feat/issue-25-user-auth-sessions`:
+
+- `POST /api/v1/auth/login`: login por `login_identifier` e senha em JSON; retorna dados não secretos do usuário, token CSRF e cookie de sessão HttpOnly.
+- `GET /api/v1/auth/me`: retorna a identidade da sessão atual e token CSRF.
+- `POST /api/v1/auth/logout`: exige CSRF, revoga a sessão e expira o cookie.
+- Contas são provisionadas por CLI, sem endpoint público de cadastro: `php backend/bin/provision-user.php`.
+- Sessões opacas duram até 30 minutos de inatividade, com duração absoluta inicial de 12 horas.
+- A autorização combina os papéis aprovados com concessões explícitas por paciente. Administrador não ganha acesso clínico implícito.
+- O contrato detalhado está em [autenticação HTTP v1](../docs/api/user-authentication-http-v1.md).
+
+Configure `SAUDE_CONECTADA_AUTH_CSRF_KEY` como segredo de ambiente com 32 bytes aleatórios em hexadecimal (64 caracteres). Gere-o com `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`. Não use o placeholder de `.env.example` em ambiente real, nem versione a chave.
+
+### Limites desta etapa
+
+A implementação de usuário não autentica SmartBands e não autoriza a consulta histórica de telemetria. Rate limiting/brute-force, limites de corpo, HTTPS/TLS publicado, política de timestamp, idempotência de ingestão e demais controles operacionais ainda precisam ser concluídos na Issue #25.
+
+O comportamento padrão de contextos não autenticados continua negando acesso. A API deve permanecer em ambiente local/controlado e não deve receber dados reais nem ser exposta publicamente até a conclusão integral da Issue #25, integração de todos os endpoints protegidos, revisão independente do QA e checklist de implantação.

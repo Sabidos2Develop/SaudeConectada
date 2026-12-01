@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Security\UserSessionService;
+
+require dirname(__DIR__) . '/backend/vendor/autoload.php';
+
+function authExpect(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$app = new Application();
+$tests = 0;
+
+$previousEnvironment = getenv('SAUDE_CONECTADA_APP_ENV');
+putenv('SAUDE_CONECTADA_APP_ENV=production');
+$productionCookie = (new UserSessionService())->sessionCookieHeader(str_repeat('a', 64));
+authExpect(
+    str_starts_with($productionCookie, '__Host-SC_SESSION=')
+    && str_contains($productionCookie, 'Secure')
+    && str_contains($productionCookie, 'HttpOnly')
+    && str_contains($productionCookie, 'Path=/'),
+    'Cookie fora de development/test deve usar prefixo __Host-, Secure, HttpOnly e Path=/.'
+);
+if ($previousEnvironment === false) {
+    putenv('SAUDE_CONECTADA_APP_ENV');
+} else {
+    putenv('SAUDE_CONECTADA_APP_ENV=' . $previousEnvironment);
+}
+$tests++;
+
+$meAnonymous = $app->handle(new Request('GET', '/api/v1/auth/me'));
+authExpect($meAnonymous->statusCode() === 401, 'GET /auth/me deve exigir sessão.');
+authExpect($meAnonymous->header('Cache-Control') === 'no-store', 'Resposta de identidade não deve ser armazenada em cache.');
+$tests++;
+
+$wrongMediaType = $app->handle(new Request(
+    'POST',
+    '/api/v1/auth/login',
+    'login_identifier=user&password=secret',
+    ['Content-Type' => 'application/x-www-form-urlencoded']
+));
+authExpect($wrongMediaType->statusCode() === 415, 'Login deve aceitar somente JSON.');
+$tests++;
+
+$malformed = $app->handle(new Request(
+    'POST',
+    '/api/v1/auth/login',
+    '{"login_identifier":',
+    ['Content-Type' => 'application/json']
+));
+authExpect($malformed->statusCode() === 400, 'JSON malformado deve ser rejeitado antes da autenticação.');
+$tests++;
+
+$unknownFields = $app->handle(new Request(
+    'POST',
+    '/api/v1/auth/login',
+    json_encode([
+        'login_identifier' => 'operator',
+        'password' => 'a-long-test-password',
+        'role' => 'administrator',
+    ], JSON_THROW_ON_ERROR),
+    ['Content-Type' => 'application/json']
+));
+authExpect($unknownFields->statusCode() === 400, 'O cliente não pode enviar papel ou campos adicionais no login.');
+$tests++;
+
+$anonymousLogout = $app->handle(new Request('POST', '/api/v1/auth/logout'));
+authExpect($anonymousLogout->statusCode() === 204, 'Logout sem sessão deve ser idempotente.');
+authExpect(
+    str_contains((string) $anonymousLogout->header('Set-Cookie'), 'HttpOnly')
+    && str_contains((string) $anonymousLogout->header('Set-Cookie'), 'SameSite=Lax')
+    && str_contains((string) $anonymousLogout->header('Set-Cookie'), 'Max-Age=0'),
+    'Logout anônimo deve limpar cookie HttpOnly com atributos consistentes.'
+);
+$tests++;
+
+$preflight = $app->handle(new Request('OPTIONS', '/api/v1/auth/logout', '', [
+    'Origin' => 'http://127.0.0.1:5500',
+    'Access-Control-Request-Method' => 'POST',
+    'Access-Control-Request-Headers' => 'content-type, x-csrf-token',
+]));
+authExpect($preflight->statusCode() === 204, 'Preflight do logout deve aceitar Content-Type e X-CSRF-Token.');
+authExpect(
+    $preflight->header('Access-Control-Allow-Credentials') === 'true',
+    'CORS de autenticação deve permitir cookies somente para origem allowlisted.'
+);
+authExpect(
+    $preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept, X-CSRF-Token',
+    'Preflight deve declarar explicitamente o header CSRF.'
+);
+$tests++;
+
+$blockedOrigin = $app->handle(new Request('OPTIONS', '/api/v1/auth/login', '', [
+    'Origin' => 'https://attacker.example',
+    'Access-Control-Request-Method' => 'POST',
+    'Access-Control-Request-Headers' => 'content-type',
+]));
+authExpect($blockedOrigin->statusCode() === 403, 'CORS não deve refletir origem externa não allowlisted.');
+$tests++;
+
+echo 'OK: ' . $tests . " grupos de cenários de autenticação, cookie, CSRF e CORS.\n";
