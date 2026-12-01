@@ -386,4 +386,69 @@ $badJson = $app->handle(new Request(
 patientApiExpect($badJson->statusCode() === 400, 'JSON malformado deve retornar HTTP 400.');
 $tests++;
 
+
+// Legacy patient identifiers must remain byte-for-byte compatible with SC-TELEMETRY v1.0.
+$legacyIdentifiers = [
+    'surrounding-spaces' => ' pat-legacy ',
+    'control-characters' => "\tpat-control\n",
+];
+$legacyRepo = new PatientApiFakeRepository();
+$legacyScope = array_values($legacyIdentifiers);
+$legacyApp = new Application(
+    patientAccessContext: new PatientApiFakeAccessContext('qa-legacy-user', $legacyScope),
+    patientRepositoryFactory: static fn (): PatientRepositoryInterface => $legacyRepo
+);
+
+foreach ($legacyIdentifiers as $case => $legacyPatientId) {
+    $createLegacy = $legacyApp->handle(new Request(
+        'POST',
+        '/api/v1/patients',
+        json_encode([
+            'patient_id' => $legacyPatientId,
+            'display_name' => 'Paciente Legado ' . $case,
+        ], JSON_THROW_ON_ERROR),
+        ['Content-Type' => 'application/json']
+    ));
+    $createLegacyBody = json_decode($createLegacy->body(), true, 512, JSON_THROW_ON_ERROR);
+    patientApiExpect($createLegacy->statusCode() === 201, 'Cadastro deve aceitar patient_id legado: ' . $case);
+    patientApiExpect(
+        $createLegacyBody['data']['patient_id'] === $legacyPatientId,
+        'Cadastro deve preservar patient_id sem trim/normalização: ' . $case
+    );
+
+    $detailLegacy = $legacyApp->handle(new Request(
+        'GET',
+        '/api/v1/patients/detail?patient_id=' . rawurlencode($legacyPatientId)
+    ));
+    $detailLegacyBody = json_decode($detailLegacy->body(), true, 512, JSON_THROW_ON_ERROR);
+    patientApiExpect($detailLegacy->statusCode() === 200, 'Detalhe deve aceitar patient_id legado codificado na query: ' . $case);
+    patientApiExpect(
+        $detailLegacyBody['data']['patient_id'] === $legacyPatientId,
+        'Detalhe deve preservar patient_id legado: ' . $case
+    );
+
+    $updateLegacy = $legacyApp->handle(new Request(
+        'PUT',
+        '/api/v1/patients',
+        json_encode([
+            'patient_id' => $legacyPatientId,
+            'display_name' => 'Paciente Legado Atualizado ' . $case,
+            'status' => 'inactive',
+        ], JSON_THROW_ON_ERROR),
+        ['Content-Type' => 'application/json']
+    ));
+    $updateLegacyBody = json_decode($updateLegacy->body(), true, 512, JSON_THROW_ON_ERROR);
+    patientApiExpect($updateLegacy->statusCode() === 200, 'Atualização deve aceitar patient_id legado: ' . $case);
+    patientApiExpect(
+        $updateLegacyBody['data']['patient_id'] === $legacyPatientId,
+        'Atualização deve preservar patient_id imutável sem normalização: ' . $case
+    );
+}
+$tests++;
+
+// Control characters remain invalid in unrelated query parameters.
+$controlSearch = new Request('GET', '/api/v1/patients?search=%0A');
+patientApiExpect(!$controlSearch->queryStringIsValid(), 'O parser só deve preservar controles no parâmetro patient_id.');
+$tests++;
+
 echo 'OK: ' . $tests . " grupos de cenários de API de pacientes, autorização e validação.\n";

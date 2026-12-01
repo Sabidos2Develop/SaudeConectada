@@ -59,6 +59,10 @@ $suffix = bin2hex(random_bytes(6));
 $historicalPatientId = 'qa-history-' . $suffix;
 $secondPatientId = 'qa-patient-' . $suffix;
 $deviceId = 'qa-device-' . $suffix;
+$legacyPatientIds = [
+    'surrounding-spaces' => ' pat-legacy-' . $suffix . ' ',
+    'control-characters' => "\tpat-control-" . $suffix . "\n",
+];
 $createdPatientIds = [];
 
 try {
@@ -81,6 +85,20 @@ try {
     );
     $historyBefore->execute(['patient_id' => $historicalPatientId]);
     patientDatabaseExpect((int) $historyBefore->fetchColumn() === 1, 'Telemetria histórica deveria existir sem perfil cadastral.');
+
+    // SC-TELEMETRY v1.0 allows these opaque identifiers; store them before creating profiles.
+    foreach ($legacyPatientIds as $legacyPatientId) {
+        $telemetryRepository->persist([
+            'schema_version' => '1.0',
+            'device_id' => $deviceId,
+            'patient_id' => $legacyPatientId,
+            'metric' => 'heart_rate',
+            'value_json' => '84',
+            'unit' => 'bpm',
+            'measured_at_utc' => $measuredAt->format('Y-m-d H:i:s.u'),
+            'received_at_utc' => $receivedAt->format('Y-m-d H:i:s.u'),
+        ]);
+    }
 
     patientDatabaseExpect($patientRepository->findPatient($historicalPatientId) === null, 'Perfil inexistente deve continuar distinto de histórico inexistente.');
 
@@ -234,6 +252,67 @@ try {
     patientDatabaseExpect($listResponse->statusCode() === 200, 'GET list real deve retornar HTTP 200.');
     patientDatabaseExpect($listBody['pagination']['total'] === 1, 'GET list deve aplicar status e escopo autorizado.');
 
+    // Real PDO/API regression: create, detail and update opaque legacy IDs exactly.
+    $legacyApiContext = new class(array_values($legacyPatientIds)) implements PatientAccessContextInterface {
+        /** @param list<string> $patientIds */
+        public function __construct(private array $patientIds) {}
+        public function authenticatedActorId(): ?string { return 'qa-legacy-api-actor'; }
+        public function accessiblePatientIds(): array { return $this->patientIds; }
+        public function canCreatePatients(): bool { return true; }
+        public function canUpdatePatient(string $patientId): bool { return in_array($patientId, $this->patientIds, true); }
+    };
+    $legacyApi = new Application(
+        patientAccessContext: $legacyApiContext,
+        patientRepositoryFactory: static fn () => $patientRepository
+    );
+
+    foreach ($legacyPatientIds as $case => $legacyPatientId) {
+        $createLegacyResponse = $legacyApi->handle(new Request(
+            'POST',
+            '/api/v1/patients',
+            json_encode([
+                'patient_id' => $legacyPatientId,
+                'display_name' => 'Paciente Legado ' . $case,
+            ], JSON_THROW_ON_ERROR),
+            ['Content-Type' => 'application/json', 'Accept' => 'application/json']
+        ));
+        $createLegacyBody = json_decode($createLegacyResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+        patientDatabaseExpect($createLegacyResponse->statusCode() === 201, 'POST deve cadastrar patient_id legado no MariaDB: ' . $case);
+        patientDatabaseExpect(
+            $createLegacyBody['data']['patient_id'] === $legacyPatientId,
+            'POST deve preservar bytes/caracteres do patient_id legado: ' . $case
+        );
+        $createdPatientIds[] = $legacyPatientId;
+
+        $detailLegacyResponse = $legacyApi->handle(new Request(
+            'GET',
+            '/api/v1/patients/detail?patient_id=' . rawurlencode($legacyPatientId)
+        ));
+        $detailLegacyBody = json_decode($detailLegacyResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+        patientDatabaseExpect($detailLegacyResponse->statusCode() === 200, 'GET detail deve consultar patient_id legado: ' . $case);
+        patientDatabaseExpect(
+            $detailLegacyBody['data']['patient_id'] === $legacyPatientId,
+            'GET detail deve devolver patient_id legado sem normalização: ' . $case
+        );
+
+        $updateLegacyResponse = $legacyApi->handle(new Request(
+            'PUT',
+            '/api/v1/patients',
+            json_encode([
+                'patient_id' => $legacyPatientId,
+                'display_name' => 'Paciente Legado Atualizado ' . $case,
+                'status' => 'inactive',
+            ], JSON_THROW_ON_ERROR),
+            ['Content-Type' => 'application/json']
+        ));
+        $updateLegacyBody = json_decode($updateLegacyResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+        patientDatabaseExpect($updateLegacyResponse->statusCode() === 200, 'PUT deve atualizar patient_id legado: ' . $case);
+        patientDatabaseExpect(
+            $updateLegacyBody['data']['patient_id'] === $legacyPatientId,
+            'PUT deve preservar patient_id legado exato: ' . $case
+        );
+    }
+
     // Status changes do not delete or mutate the prior telemetry history.
     $historyAfterStatus = $pdo->prepare(
         'SELECT COUNT(*), MIN(patient_id) FROM telemetry_records WHERE patient_id = :patient_id'
@@ -249,6 +328,10 @@ try {
         $pdo->prepare('DELETE FROM patients WHERE patient_id = :patient_id')
             ->execute(['patient_id' => $patientId]);
     }
-    $pdo->prepare('DELETE FROM telemetry_records WHERE patient_id = :patient_id')
-        ->execute(['patient_id' => $historicalPatientId]);
+    $deleteTelemetry = $pdo->prepare(
+        'DELETE FROM telemetry_records WHERE BINARY patient_id = BINARY :patient_id'
+    );
+    foreach (array_merge([$historicalPatientId], array_values($legacyPatientIds)) as $patientId) {
+        $deleteTelemetry->execute(['patient_id' => $patientId]);
+    }
 }

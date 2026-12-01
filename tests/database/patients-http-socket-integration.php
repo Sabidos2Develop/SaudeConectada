@@ -58,6 +58,17 @@ foreach ($anonymousCases as [$method, $path, $body]) {
     patientSocketExpect(($response['body']['error']['code'] ?? null) === 'unauthenticated', 'Negação anônima deve usar código unauthenticated.');
 }
 
+// The query parser must retain legacy controls in patient_id, then let auth fail closed.
+$legacyControlId = "\tsocket-patient\n";
+$legacyDetail = patientSocketRequest(
+    'GET',
+    '/api/v1/patients/detail?patient_id=' . rawurlencode($legacyControlId)
+);
+patientSocketExpect(
+    $legacyDetail['status'] === 401,
+    'patient_id com controles percent-encoded deve chegar ao controlador sem ser normalizado.'
+);
+
 $origin = 'http://127.0.0.1:5500';
 $putPreflight = patientSocketRequest('OPTIONS', '/api/v1/patients', null, [
     'Origin: ' . $origin,
