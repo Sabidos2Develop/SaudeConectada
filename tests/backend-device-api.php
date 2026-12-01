@@ -157,12 +157,29 @@ deviceApiExpect($repository->lastFilters['patient_id'] === 'pat-qa-01', 'Listage
 $scopedDetail = $viewerApi->handle(new Request('GET', '/api/v1/devices/detail?device_id=smartband-qa-01'));
 deviceApiExpect($scopedDetail->statusCode() === 200, 'Usuário com grant deve consultar o detalhe do dispositivo vinculado ao paciente.');
 
+$viewerMutation = $viewerApi->handle(new Request(
+    'PUT',
+    '/api/v1/devices',
+    json_encode(['device_id' => 'smartband-qa-01', 'status' => 'inactive'], JSON_THROW_ON_ERROR),
+    ['Content-Type' => 'application/json']
+));
+deviceApiExpect($viewerMutation->statusCode() === 403, 'Usuário com can_read não pode editar dispositivo.');
+$viewerAssignment = $viewerApi->handle(new Request(
+    'POST',
+    '/api/v1/devices/assignments',
+    json_encode(['device_id' => 'smartband-qa-01', 'patient_id' => 'pat-qa-01'], JSON_THROW_ON_ERROR),
+    ['Content-Type' => 'application/json']
+));
+deviceApiExpect($viewerAssignment->statusCode() === 403, 'Usuário com can_read não pode criar ou reassociar dispositivos.');
+
 $outsideApi = new Application(
     deviceManagementAccessContext: $outsideViewer,
     deviceRepositoryFactory: $factory
 );
 $outsideList = $outsideApi->handle(new Request('GET', '/api/v1/devices?patient_id=pat-outside'));
 deviceApiExpect($outsideList->statusCode() === 403, 'Usuário não pode consultar dispositivo de paciente sem can_read.');
+$outsideDetail = $outsideApi->handle(new Request('GET', '/api/v1/devices/detail?device_id=smartband-qa-01'));
+deviceApiExpect($outsideDetail->statusCode() === 404, 'Detalhe fora do escopo deve ocultar a existência do dispositivo.');
 
 $anonymousApi = new Application();
 $anonymous = $anonymousApi->handle(new Request('GET', '/api/v1/devices'));
