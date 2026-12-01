@@ -142,7 +142,7 @@
   "alerts": [
     {
       "case_id": "QA-ALT-01",
-      "alert_id": "qa-alert-001",
+      "alert_id": "900001",
       "patient_id": "qa-patient-001",
       "device_id": "qa-smartband-001",
       "priority": "review",
