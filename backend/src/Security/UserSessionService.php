@@ -318,10 +318,8 @@ final class UserSessionService
                     foreach ($lines as $line) {
                         $line = trim($line);
                         if (str_starts_with($line, 'SAUDE_CONECTADA_APP_ENV=')) {
-                            $environment = trim(
-                                substr($line, strlen('SAUDE_CONECTADA_APP_ENV=')),
-                                " \\t\\n\\r\\0\\x0B\\\"'"
-                            );
+                            $environment = trim(substr($line, strlen('SAUDE_CONECTADA_APP_ENV=')));
+                            $environment = str_replace(["'", chr(34)], '', $environment);
                             break;
                         }
                     }
