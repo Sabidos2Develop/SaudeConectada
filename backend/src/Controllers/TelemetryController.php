@@ -12,6 +12,7 @@ use SaudeConectada\Backend\Http\Response;
 use SaudeConectada\Backend\Persistence\Telemetry\PersistenceUnavailableException;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryPersistenceException;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
+use SaudeConectada\Backend\Security\DeviceCredentialAuthenticatorInterface;
 use SaudeConectada\Backend\Validation\Telemetry\TelemetryMessageValidator;
 use stdClass;
 use Throwable;
@@ -22,7 +23,8 @@ final class TelemetryController
 
     public function __construct(
         private TelemetryMessageValidator $validator,
-        private TelemetryRepositoryInterface $repository
+        private TelemetryRepositoryInterface $repository,
+        private DeviceCredentialAuthenticatorInterface $deviceAuthenticator
     ) {
         $this->utc = new DateTimeZone('UTC');
     }
@@ -68,6 +70,25 @@ final class TelemetryController
                     'details' => $validation->errors(),
                 ],
             ], 422);
+        }
+
+        try {
+            if (!$this->deviceAuthenticator->authorize($request, $payload->device_id, $payload->patient_id)) {
+                return Response::json([
+                    'error' => [
+                        'code' => 'device_authentication_required',
+                        'message' => 'Credencial ou vínculo do dispositivo inválido.',
+                    ],
+                ], 401, ['Cache-Control' => 'no-store']);
+            }
+        } catch (Throwable $exception) {
+            error_log(sprintf('[Saude Conectada API] Falha de autenticação de dispositivo (%s).', $exception::class));
+            return Response::json([
+                'error' => [
+                    'code' => 'device_authentication_unavailable',
+                    'message' => 'Não foi possível validar a credencial do dispositivo.',
+                ],
+            ], 503);
         }
 
         try {

@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - backend/issue-31-telemetry-history
+      - security/issue-25-device-auth-patient-scope
     paths:
       - ".github/workflows/mariadb-qa.yml"
       - "backend/**"

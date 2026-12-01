@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
+use SaudeConectada\Backend\Security\DeviceCredentialAuthenticatorInterface;
 use SaudeConectada\Backend\Http\CorsPolicy;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
@@ -13,6 +15,22 @@ function expectCors(bool $condition, string $message): void
 {
     if (!$condition) {
         throw new RuntimeException($message);
+    }
+}
+
+final class CorsTestAccessContext implements AlertAccessContextInterface
+{
+    public function authenticatedActorId(): ?string { return 'cors-test-user'; }
+    public function canAccessPatient(string $patientId): bool { return $patientId === 'pat-9921'; }
+    public function canReviewAlerts(string $patientId): bool { return false; }
+}
+
+final class CorsTestDeviceAuthenticator implements DeviceCredentialAuthenticatorInterface
+{
+    public function authorize(Request $request, string $deviceId, string $patientId): bool
+    {
+        return $request->header('Authorization') === 'Bearer ' . str_repeat('b', 64)
+            && $deviceId === 'smartband-01' && $patientId === 'pat-9921';
     }
 }
 
@@ -33,7 +51,9 @@ final class CorsTestTelemetryRepository implements TelemetryRepositoryInterface
 
 $allowedOrigin = 'http://127.0.0.1:5500';
 $repository = new CorsTestTelemetryRepository();
-$application = new Application(new CorsPolicy([$allowedOrigin]), $repository);
+$deviceAuthenticator = new CorsTestDeviceAuthenticator();
+$accessContext = new CorsTestAccessContext();
+$application = new Application(new CorsPolicy([$allowedOrigin]), $repository, alertAccessContext: $accessContext, deviceAuthenticator: $deviceAuthenticator);
 $payload = [
     'schema_version' => '1.0',
     'device_id' => 'smartband-01',
@@ -54,14 +74,14 @@ $preflight = $application->handle(new Request(
     [
         'Origin' => $allowedOrigin,
         'Access-Control-Request-Method' => 'POST',
-        'Access-Control-Request-Headers' => 'content-type, accept',
+        'Access-Control-Request-Headers' => 'content-type, accept, authorization, idempotency-key',
     ]
 ));
 expectCors($preflight->statusCode() === 204, 'Preflight permitido deve retornar HTTP 204.');
 expectCors($preflight->body() === '', 'Resposta preflight não deve ter corpo.');
 expectCors($preflight->header('Access-Control-Allow-Origin') === $allowedOrigin, 'Preflight deve autorizar a origem exata.');
 expectCors($preflight->header('Access-Control-Allow-Methods') === 'GET, POST', 'Preflight deve informar GET e POST.');
-expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept, X-CSRF-Token', 'Preflight deve informar os cabeçalhos permitidos.');
+expectCors($preflight->header('Access-Control-Allow-Headers') === 'Content-Type, Accept, Authorization, Idempotency-Key, X-CSRF-Token', 'Preflight deve informar os cabeçalhos permitidos.');
 expectCors($preflight->header('Access-Control-Allow-Credentials') === 'true', 'CORS deve habilitar credenciais somente para origem permitida.');
 expectCors($preflight->header('Access-Control-Max-Age') === '600', 'Preflight deve definir cache de curta duração.');
 $tests++;
@@ -106,6 +126,7 @@ $allowedPost = $application->handle(new Request(
         'Origin' => $allowedOrigin,
         'Content-Type' => 'application/json',
         'Accept' => 'application/json',
+        'Authorization' => 'Bearer ' . str_repeat('b', 64),
     ]
 ));
 expectCors($allowedPost->statusCode() === 201, 'POST válido de origem autorizada deve retornar HTTP 201.');
@@ -208,7 +229,7 @@ $curlLikePost = $application->handle(new Request(
     'POST',
     '/api/v1/telemetry',
     $body,
-    ['Content-Type' => 'application/json']
+    ['Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . str_repeat('b', 64)]
 ));
 expectCors($curlLikePost->statusCode() === 201, 'POST sem Origin deve continuar funcionando.');
 expectCors($curlLikePost->header('Access-Control-Allow-Origin') === null, 'Resposta sem Origin não deve incluir autorização CORS.');
@@ -217,7 +238,7 @@ $tests++;
 // Environment configuration replaces the local development allowlist.
 $previousOrigins = getenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
 putenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS=https://frontend.example.org');
-$environmentApplication = new Application(CorsPolicy::fromEnvironment(), $repository);
+$environmentApplication = new Application(CorsPolicy::fromEnvironment(), $repository, alertAccessContext: $accessContext, deviceAuthenticator: $deviceAuthenticator);
 $environmentResponse = $environmentApplication->handle(new Request(
     'POST',
     '/api/v1/telemetry',
@@ -225,6 +246,7 @@ $environmentResponse = $environmentApplication->handle(new Request(
     [
         'Origin' => 'https://frontend.example.org',
         'Content-Type' => 'application/json',
+        'Authorization' => 'Bearer ' . str_repeat('b', 64),
     ]
 ));
 expectCors($environmentResponse->statusCode() === 201, 'Origem configurada por ambiente deve ser aceita.');

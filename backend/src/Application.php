@@ -32,7 +32,9 @@ use SaudeConectada\Backend\Persistence\Alerts\PdoAlertRepository;
 use SaudeConectada\Backend\Persistence\Patients\PatientRepositoryInterface;
 use SaudeConectada\Backend\Persistence\Patients\PdoPatientRepository;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
+use SaudeConectada\Backend\Security\DeviceCredentialAuthenticatorInterface;
 use SaudeConectada\Backend\Security\PdoAuthenticatedUserContext;
+use SaudeConectada\Backend\Security\PdoDeviceCredentialAuthenticator;
 use SaudeConectada\Backend\Security\UserSessionService;
 use SaudeConectada\Backend\Validation\Telemetry\TelemetryMessageValidator;
 
@@ -42,6 +44,7 @@ final class Application
     private CorsPolicy $corsPolicy;
     private UserSessionService $userSessions;
     private ?PdoAuthenticatedUserContext $userContext = null;
+    private DeviceCredentialAuthenticatorInterface $deviceAuthenticator;
 
     public function __construct(
         ?CorsPolicy $corsPolicy = null,
@@ -49,7 +52,8 @@ final class Application
         ?AlertAccessContextInterface $alertAccessContext = null,
         ?Closure $alertRepositoryFactory = null,
         ?PatientAccessContextInterface $patientAccessContext = null,
-        ?Closure $patientRepositoryFactory = null
+        ?Closure $patientRepositoryFactory = null,
+        ?DeviceCredentialAuthenticatorInterface $deviceAuthenticator = null
     ) {
         $this->router = new Router();
         $this->corsPolicy = $corsPolicy ?? CorsPolicy::fromEnvironment();
@@ -60,6 +64,7 @@ final class Application
         );
 
         $this->userSessions = new UserSessionService();
+        $this->deviceAuthenticator = $deviceAuthenticator ?? new PdoDeviceCredentialAuthenticator();
 
         if ($alertAccessContext === null && $patientAccessContext === null) {
             // One server-resolved identity is shared by alert and patient authorization.
@@ -81,12 +86,12 @@ final class Application
         $this->router->add(
             'GET',
             '/api/v1/telemetry',
-            new TelemetryHistoryController($repository)
+            new TelemetryHistoryController($repository, $accessContext)
         );
         $this->router->add(
             'POST',
             '/api/v1/telemetry',
-            new TelemetryController(new TelemetryMessageValidator(), $repository)
+            new TelemetryController(new TelemetryMessageValidator(), $repository, $this->deviceAuthenticator)
         );
 
         $auth = new AuthController($this->userSessions);
@@ -104,11 +109,34 @@ final class Application
         $this->router->add('PUT', '/api/v1/patients', new PatientUpdateController($patientFactory, $patientAccess));
     }
 
+    private function isProduction(): bool
+    {
+        return strtolower(trim((string) (getenv('SAUDE_CONECTADA_APP_ENV') ?: ''))) === 'production';
+    }
+
     public function handle(Request $request): Response
     {
         return $this->corsPolicy->handle(
             $request,
             function (Request $incomingRequest): Response {
+                if ($incomingRequest->bodyIsTooLarge()) {
+                    return Response::json([
+                        'error' => [
+                            'code' => 'request_body_too_large',
+                            'message' => 'O corpo da requisição excede o limite de 1 MiB.',
+                        ],
+                    ], 413, ['Connection' => 'close']);
+                }
+
+                if ($this->isProduction() && !$incomingRequest->isSecureTransport()) {
+                    return Response::json([
+                        'error' => [
+                            'code' => 'https_required',
+                            'message' => 'Esta API exige HTTPS neste ambiente.',
+                        ],
+                    ], 426);
+                }
+
                 if ($this->userContext !== null) {
                     $this->userContext->bindRequest($incomingRequest);
                 } else {

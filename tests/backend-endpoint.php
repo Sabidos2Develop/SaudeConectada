@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Security\DeviceCredentialAuthenticatorInterface;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Persistence\Telemetry\PersistenceUnavailableException;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryPersistenceException;
@@ -14,6 +15,16 @@ function expectEndpoint(bool $condition, string $message): void
 {
     if (!$condition) {
         throw new RuntimeException($message);
+    }
+}
+
+final class EndpointTestDeviceAuthenticator implements DeviceCredentialAuthenticatorInterface
+{
+    public function authorize(Request $request, string $deviceId, string $patientId): bool
+    {
+        return $request->header('Authorization') === 'Bearer ' . str_repeat('a', 64)
+            && $deviceId === 'smartband-01'
+            && $patientId === 'pat-9921';
     }
 }
 
@@ -62,7 +73,8 @@ final class FailedTelemetryRepository implements TelemetryRepositoryInterface
 }
 
 $repository = new InMemoryTelemetryRepository();
-$application = new Application(telemetryRepository: $repository);
+$testDeviceAuthenticator = new EndpointTestDeviceAuthenticator();
+$application = new Application(telemetryRepository: $repository, deviceAuthenticator: $testDeviceAuthenticator);
 $validPayloads = [
     [
         'schema_version' => '1.0',
@@ -120,7 +132,10 @@ $validPayloads = [
         'timestamp' => '2026-11-17T14:48:29.753-03:00',
     ],
 ];
-$jsonHeaders = ['Content-Type' => 'application/json; charset=utf-8'];
+$jsonHeaders = [
+    'Content-Type' => 'application/json; charset=utf-8',
+    'Authorization' => 'Bearer ' . str_repeat('a', 64),
+];
 $tests = 0;
 
 // Every SC-TELEMETRY metric is persisted only after validation and commit.
@@ -231,8 +246,19 @@ expectEndpoint(
 );
 $tests++;
 
+// Device identity is independent from the JSON device_id and is required before persistence.
+$countBeforeUnauthenticated = count($repository->records);
+$unauthenticatedResponse = $application->handle(new Request(
+    'POST', '/api/v1/telemetry', $validJson, ['Content-Type' => 'application/json']
+));
+$unauthenticatedBody = json_decode($unauthenticatedResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+expectEndpoint($unauthenticatedResponse->statusCode() === 401, 'POST de telemetria sem Bearer válido deve retornar HTTP 401.');
+expectEndpoint(($unauthenticatedBody['error']['code'] ?? null) === 'device_authentication_required', 'A negação do dispositivo deve ter código padronizado.');
+expectEndpoint(count($repository->records) === $countBeforeUnauthenticated, 'Dispositivo sem credencial não pode persistir telemetria.');
+$tests++;
+
 // Database outages and write failures must never be reported as successful persistence.
-$unavailableApp = new Application(telemetryRepository: new UnavailableTelemetryRepository());
+$unavailableApp = new Application(telemetryRepository: new UnavailableTelemetryRepository(), deviceAuthenticator: $testDeviceAuthenticator);
 $unavailableResponse = $unavailableApp->handle(
     new Request('POST', '/api/v1/telemetry', $validJson, $jsonHeaders)
 );
@@ -242,7 +268,7 @@ expectEndpoint(($unavailableBody['error']['code'] ?? null) === 'persistence_unav
 expectEndpoint(!str_contains($unavailableResponse->body(), 'safe test failure'), 'Resposta não deve expor detalhes internos.');
 $tests++;
 
-$failedApp = new Application(telemetryRepository: new FailedTelemetryRepository());
+$failedApp = new Application(telemetryRepository: new FailedTelemetryRepository(), deviceAuthenticator: $testDeviceAuthenticator);
 $failedResponse = $failedApp->handle(
     new Request('POST', '/api/v1/telemetry', $validJson, $jsonHeaders)
 );

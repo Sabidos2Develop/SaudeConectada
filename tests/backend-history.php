@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use SaudeConectada\Backend\Application;
+use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Persistence\Telemetry\PersistenceUnavailableException;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryQueryException;
@@ -15,6 +16,13 @@ function expectHistory(bool $condition, string $message): void
     if (!$condition) {
         throw new RuntimeException($message);
     }
+}
+
+final class HistoryTestAccessContext implements AlertAccessContextInterface
+{
+    public function authenticatedActorId(): ?string { return 'history-test-user'; }
+    public function canAccessPatient(string $patientId): bool { return $patientId === 'pat-9921'; }
+    public function canReviewAlerts(string $patientId): bool { return false; }
 }
 
 final class HistoryTestRepository implements TelemetryRepositoryInterface
@@ -143,7 +151,10 @@ $repository = new HistoryTestRepository([
     historyRecord('9007199254740992', 'pat-9921', 'fall_sensor', true, '2026-11-16T17:48:29.753000Z'),
     historyRecord('9007199254740995', 'pat-other', 'spo2', 70, $timestamp),
 ]);
-$application = new Application(telemetryRepository: $repository);
+$application = new Application(
+    telemetryRepository: $repository,
+    alertAccessContext: new HistoryTestAccessContext()
+);
 $tests = 0;
 
 $query = 'patient_id=pat-9921&from=2026-11-01T03%3A00%3A00%2B03%3A00&to=2026-11-30T00%3A00%3A00Z&per_page=2';
@@ -189,12 +200,30 @@ $tests++;
 
 $empty = $application->handle(new Request(
     'GET',
-    '/api/v1/telemetry?patient_id=missing&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
+    '/api/v1/telemetry?patient_id=pat-9921&from=2020-01-01T00%3A00%3A00Z&to=2020-01-02T00%3A00%3A00Z'
 ));
 $emptyBody = json_decode($empty->body(), true, 512, JSON_THROW_ON_ERROR);
-expectHistory($empty->statusCode() === 200, 'Consulta sem dados deve retornar HTTP 200.');
-expectHistory($emptyBody['data'] === [], 'Consulta sem dados deve retornar data vazia.');
+expectHistory($empty->statusCode() === 200, 'Consulta autorizada sem dados deve retornar HTTP 200.');
+expectHistory($emptyBody['data'] === [], 'Consulta autorizada sem dados deve retornar data vazia.');
 expectHistory($emptyBody['pagination']['total'] === 0 && $emptyBody['pagination']['total_pages'] === 0, 'Paginação vazia deve apresentar total e páginas iguais a zero.');
+$tests++;
+
+$beforeForbidden = $repository->calls;
+$forbidden = $application->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=pat-other&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
+));
+expectHistory($forbidden->statusCode() === 403, 'Usuário autenticado sem grant do paciente deve receber HTTP 403.');
+expectHistory($repository->calls === $beforeForbidden, 'Paciente fora do escopo não pode consultar o repository.');
+
+$anonymousApplication = new Application(telemetryRepository: $repository);
+$beforeAnonymous = $repository->calls;
+$anonymousHistory = $anonymousApplication->handle(new Request(
+    'GET',
+    '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z'
+));
+expectHistory($anonymousHistory->statusCode() === 401, 'Histórico deve negar usuário anônimo.');
+expectHistory($repository->calls === $beforeAnonymous, 'Usuário anônimo não pode consultar o repository.');
 $tests++;
 
 $invalidQueries = [
@@ -232,14 +261,20 @@ $tests++;
 
 
 $validQuery = '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z';
-$unavailableApplication = new Application(telemetryRepository: new HistoryUnavailableRepository());
+$unavailableApplication = new Application(
+    telemetryRepository: new HistoryUnavailableRepository(),
+    alertAccessContext: new HistoryTestAccessContext()
+);
 $unavailableResponse = $unavailableApplication->handle(new Request('GET', $validQuery));
 $unavailableBody = json_decode($unavailableResponse->body(), true, 512, JSON_THROW_ON_ERROR);
 expectHistory($unavailableResponse->statusCode() === 503, 'Banco indisponível deve retornar HTTP 503.');
 expectHistory(($unavailableBody['error']['code'] ?? null) === 'persistence_unavailable', 'Erro de conexão deve usar código seguro.');
 $tests++;
 
-$failedApplication = new Application(telemetryRepository: new HistoryFailedRepository());
+$failedApplication = new Application(
+    telemetryRepository: new HistoryFailedRepository(),
+    alertAccessContext: new HistoryTestAccessContext()
+);
 $failedResponse = $failedApplication->handle(new Request('GET', $validQuery));
 $failedBody = json_decode($failedResponse->body(), true, 512, JSON_THROW_ON_ERROR);
 expectHistory($failedResponse->statusCode() === 500, 'Falha de consulta deve retornar HTTP 500.');

@@ -63,7 +63,7 @@ Resposta HTTP 200:
 
 Parâmetros ausentes, repetidos, desconhecidos ou inválidos retornam HTTP 400 com \`error.code = invalid_query_parameters\` e detalhes por campo. Banco indisponível retorna HTTP 503; falha de consulta retorna HTTP 500 com envelope seguro.
 
-A consulta não autentica nem autoriza o solicitante. \`patient_id\` é somente um filtro e não comprova permissão de acesso. Mantenha esta rota em ambiente local/controlado até os controles da Issue #25 estarem implementados.
+A consulta exige sessão de usuário (`Cookie: __Host-SC_SESSION=...` em produção; `SC_SESSION` em desenvolvimento) e concessão ativa `can_read` para o `patient_id` solicitado. A identidade e as concessões vêm do banco, nunca de parâmetros enviados pelo cliente. Sem sessão, retorna HTTP 401; sem grant para aquele paciente, HTTP 403. O papel `administrator` não recebe acesso clínico implícito.
 
 ## Requisição
 
@@ -71,6 +71,7 @@ O cliente deve enviar:
 
 - `Content-Type: application/json`
 - `Accept: application/json`
+- `Authorization: Bearer <device-token>` — obrigatório para POST; token provisionado por CLI, armazenado somente como SHA-256.
 - Um objeto JSON correspondente ao contrato SC-TELEMETRY v1.0.
 - Uma única medição ou evento por requisição.
 
@@ -83,7 +84,7 @@ A rota de telemetria aplica uma allowlist de origens exatas. No desenvolvimento 
 - `http://127.0.0.1:5500`
 - `http://localhost:5500`
 
-O navegador pode enviar um preflight `OPTIONS` antes das operações GET ou POST. A resposta para um preflight permitido é `204 No Content`, com os cabeçalhos CORS documentados abaixo. Origem, método ou cabeçalho não autorizado é rejeitado. A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula.
+O navegador pode enviar um preflight `OPTIONS` antes das operações GET ou POST. A resposta para um preflight permitido é `204 No Content`, com os cabeçalhos CORS documentados abaixo. Origem, método ou cabeçalho não autorizado é rejeitado. A allowlist pode ser configurada por `SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS`, usando origens completas separadas por vírgula. O preflight permite `Authorization`, `Idempotency-Key`, `X-CSRF-Token`, `Content-Type` e `Accept` quando solicitados.
 
 A política só se aplica a `/api/v1/telemetry` e permite GET e POST; requisições sem `Origin` (por exemplo, cURL) mantêm o comportamento HTTP existente. CORS é uma política de acesso do navegador e não autentica o dispositivo nem substitui HTTPS, credenciais ou autorização.
 
@@ -130,10 +131,13 @@ Em erros de validação, `error` também inclui `details`, uma lista de itens co
 | HTTP | Código | Quando ocorre |
 |---:|---|---|
 | 400 | `invalid_json` / `invalid_payload` / `cors_origin_required` / `invalid_cors_preflight` | JSON malformado, raiz diferente de objeto ou preflight inválido |
-| 403 | `cors_origin_not_allowed` / `cors_header_not_allowed` | Origem ou cabeçalho solicitado fora da allowlist |
+| 401 | `device_authentication_required` / `authentication_required` | Bearer inválido/ausente, sessão ausente ou inválida |
+| 403 | `patient_scope_forbidden` / `cors_origin_not_allowed` / `cors_header_not_allowed` | Sem concessão para o paciente, origem ou cabeçalho fora da allowlist |
 | 404 | `route_not_found` | Caminho não registrado |
 | 405 | `method_not_allowed` / `cors_method_not_allowed` | Método não permitido; inclui `Allow` quando aplicável |
+| 413 | `request_body_too_large` | Corpo acima de 1 MiB |
 | 415 | `unsupported_media_type` | Content-Type ausente ou diferente de `application/json` |
+| 426 | `https_required` | Ambiente de produção recebeu requisição sem transporte HTTPS reconhecido |
 | 422 | `telemetry_validation_failed` | Objeto incompatível com SC-TELEMETRY v1.0 |
 | 503 | `persistence_unavailable` | Não foi possível estabelecer conexão com MariaDB |
 | 500 | `persistence_failed` | INSERT ou commit não foi confirmado |
@@ -167,6 +171,7 @@ Com MariaDB iniciado, migrations aplicadas e API em execução:
 curl -i -X POST http://127.0.0.1:8080/api/v1/telemetry \
   -H "Content-Type: application/json" \
   -H "Accept: application/json" \
+  -H "Authorization: Bearer <device-token-gerado-pelo-CLI>" \
   -d '{
     "schema_version": "1.0",
     "device_id": "smartband-01",
@@ -182,10 +187,12 @@ Com conexão e schema válidos, a resposta esperada é HTTP 201, com `persisted:
 
 ## Segurança e limites de escopo
 
-- O endpoint ainda não implementa autenticação do dispositivo nem autorização por cadastro. O valor de `device_id` não comprova a identidade de quem enviou a requisição.
-- Utilize o endpoint somente em ambiente local ou controlado. Não o exponha publicamente sem implementar os controles da Issue #25, incluindo autenticação/autorização, HTTPS e proteção operacional.
+- O POST valida a credencial bearer do dispositivo, seu estado ativo e a associação ativa com o `patient_id` informado. `device_id` sozinho não autentica o remetente.
+- O GET valida a sessão de usuário e a concessão de leitura para o paciente antes de consultar o repository.
+- O ambiente `production` rejeita requisições sem sinal confiável de HTTPS; o servidor/proxy deve definir `HTTPS=on` ou executar na porta TLS 443 após a terminação TLS.
+- Mantenha o serviço em ambiente local/controlado até idempotência, rate limiting, política de timestamp/idade máxima, timeouts e validação do deployment HTTPS real serem concluídos e aprovados.
 - O banco não deve ser acessado diretamente pelo simulador ou frontend; apenas pela API PHP.
 - Não há fila ou broker intermediário.
 - Não há limites clínicos, diagnósticos ou regras de alerta.
-- Timeout, retentativas, idempotência e limites de corpo/frequência permanecem sujeitos à evolução e revisão de segurança.
+- O limite global do corpo é 1 MiB. Limites de frequência, idempotência, retentativas e idade máxima do evento permanecem pendentes na Issue #25.
 - O corpo da requisição não é escrito nos logs. Erros inesperados não expõem stack trace ou segredos.

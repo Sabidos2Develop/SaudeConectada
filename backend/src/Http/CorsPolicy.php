@@ -33,7 +33,7 @@ final class CorsPolicy
     ];
 
     /** @var list<string> */
-    private const ALLOWED_HEADERS = ['accept', 'content-type', 'x-csrf-token'];
+    private const ALLOWED_HEADERS = ['accept', 'authorization', 'content-type', 'idempotency-key', 'x-csrf-token'];
 
     /** @var list<string> */
     private array $allowedOrigins;
@@ -158,7 +158,7 @@ final class CorsPolicy
             'Access-Control-Allow-Origin' => $origin,
             'Access-Control-Allow-Credentials' => 'true',
             'Access-Control-Allow-Methods' => implode(', ', $allowedMethods),
-            'Access-Control-Allow-Headers' => 'Content-Type, Accept, X-CSRF-Token',
+            'Access-Control-Allow-Headers' => 'Content-Type, Accept, Authorization, Idempotency-Key, X-CSRF-Token',
             'Access-Control-Max-Age' => '600',
             'Allow' => implode(', ', $routeMethods),
             'Vary' => 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',

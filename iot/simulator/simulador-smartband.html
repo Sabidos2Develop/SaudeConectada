@@ -12,6 +12,7 @@
 <section class="card"><h2>Dispositivo e medição</h2>
 <label for="deviceId">ID único da SmartBand</label><input id="deviceId" value="smartband-01" readonly>
 <label for="patientId">ID anonimizado do paciente</label><input id="patientId" value="pat-9921" aria-describedby="patientIdHelp" aria-invalid="false"><span id="patientIdHelp" class="muted field-hint" aria-live="polite"></span>
+<label for="deviceToken">Credencial Bearer da SmartBand (somente desenvolvimento)</label><input id="deviceToken" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui o segredo provisionado no backend"><span class="muted field-hint">O segredo fica apenas na memória desta página; não é incluído no HTML nem salvo no navegador.</span>
 <label for="metric">Sensor / métrica</label><select id="metric">
 <option value="spo2">Oxigenação (SpO2)</option><option value="heart_rate">Frequência cardíaca</option><option value="temperature">Temperatura</option><option value="blood_pressure">Pressão arterial</option><option value="fall_sensor">Sensor de queda</option><option value="panic_button">Botão de auxílio</option></select>
 <label for="value">Valor</label><input id="value" value="98">
@@ -67,8 +68,9 @@ function buildPayload(){
 function render(){try{$('payload').textContent=JSON.stringify(buildPayload(),null,2)}catch(e){$('payload').textContent='Payload inválido: '+e.message}}
 async function send(){let p;try{p=buildPayload()}catch(e){log(e.message,'error');render();return}
  const url=$('endpoint').value.trim();if(!url){log('Informe o endpoint da API.','error');return}
+ const deviceToken=$('deviceToken').value.trim();if(!/^[a-f0-9]{64}$/.test(deviceToken)){log('Informe uma credencial de desenvolvimento válida (64 caracteres hexadecimais).','error');return}
  $('payload').textContent=JSON.stringify(p,null,2);log('POST '+url+' — '+p.metric);
- try{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(p)});const body=await res.text();if(!res.ok){log('API respondeu HTTP '+res.status+': '+body,'error');return}log('Resposta HTTP '+res.status+': '+(body||'sem corpo de resposta'),'success')}
+ try{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','Authorization':'Bearer '+deviceToken},body:JSON.stringify(p)});const body=await res.text();if(!res.ok){log('API respondeu HTTP '+res.status+': '+body,'error');return}log('Resposta HTTP '+res.status+': '+(body||'sem corpo de resposta'),'success')}
  catch(e){log('Falha de rede/CORS: '+e.message+'. Verifique API, URL e CORS.','error')}
 }
 function setMetric(metric){$('metric').value=metric;$('value').value=defaults[metric];render()}

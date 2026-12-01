@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use SaudeConectada\Backend\Database\PdoConnectionFactory;
+use SaudeConectada\Backend\Http\Request;
+use SaudeConectada\Backend\Security\PdoDeviceCredentialAuthenticator;
 
 require dirname(__DIR__, 2) . '/backend/vendor/autoload.php';
 
@@ -169,7 +171,8 @@ try {
             'status' => 'active', 'created' => $now, 'updated' => $now,
         ]);
 
-        $deviceTokenHash = hash('sha256', 'synthetic-device-secret-' . $suffix, true);
+        $deviceToken = bin2hex(random_bytes(32));
+        $deviceTokenHash = hash('sha256', $deviceToken, true);
         $credential = $pdo->prepare(
             'INSERT INTO device_credentials (device_id, token_hash, label, created_by_user_id, created_at_utc)
              VALUES (:device_id, :token_hash, :label, :created_by, :created)'
@@ -194,6 +197,36 @@ try {
             'device_id' => $deviceId, 'patient_id' => $patientId,
             'assigned_by' => $grantorId, 'started' => $now,
         ]);
+        $deviceAuthenticator = new PdoDeviceCredentialAuthenticator($pdo);
+        $authorizedDeviceRequest = new Request('POST', '/api/v1/telemetry', '', [
+            'Authorization' => 'Bearer ' . $deviceToken,
+        ]);
+        securityDbExpect(
+            $deviceAuthenticator->authorize($authorizedDeviceRequest, $deviceId, $patientId),
+            'Credencial ativa deve autorizar o dispositivo e o paciente da associação ativa.'
+        );
+        securityDbExpect(
+            !$deviceAuthenticator->authorize($authorizedDeviceRequest, $deviceId, $patientId . '-other'),
+            'Credencial não pode ser usada para outro patient_id.'
+        );
+        securityDbExpect(
+            !$deviceAuthenticator->authorize($authorizedDeviceRequest, $deviceId . '-spoofed', $patientId),
+            'Bearer não pode autenticar um device_id falsificado.'
+        );
+
+        $pdo->prepare(
+            'UPDATE device_credentials SET expires_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND)
+             WHERE device_id = :device_id'
+        )->execute(['device_id' => $deviceId]);
+        securityDbExpect(
+            !$deviceAuthenticator->authorize($authorizedDeviceRequest, $deviceId, $patientId),
+            'Credencial expirada deve ser recusada.'
+        );
+        $pdo->prepare(
+            'UPDATE device_credentials SET expires_at_utc = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 DAY)
+             WHERE device_id = :device_id'
+        )->execute(['device_id' => $deviceId]);
+
         securityDbRejects(
             static fn () => $assignment->execute([
                 'device_id' => $deviceId, 'patient_id' => $patientId,
@@ -205,10 +238,18 @@ try {
             'UPDATE device_patient_assignments SET ended_at_utc = :ended
              WHERE device_id = :device_id AND ended_at_utc IS NULL'
         )->execute(['ended' => '2026-11-30 13:00:00.000000', 'device_id' => $deviceId]);
+        securityDbExpect(
+            !$deviceAuthenticator->authorize($authorizedDeviceRequest, $deviceId, $patientId),
+            'Dispositivo sem associação ativa deve ser recusado.'
+        );
         $assignment->execute([
             'device_id' => $deviceId, 'patient_id' => $patientId,
             'assigned_by' => $grantorId, 'started' => '2026-11-30 13:00:00.000000',
         ]);
+        securityDbExpect(
+            $deviceAuthenticator->authorize($authorizedDeviceRequest, $deviceId, $patientId),
+            'Nova associação ativa deve autorizar novamente o mesmo dispositivo/paciente.'
+        );
         $assignmentCount = $pdo->prepare(
             'SELECT COUNT(*) FROM device_patient_assignments WHERE device_id = :device_id'
         );
@@ -273,7 +314,7 @@ try {
         echo "OK: security identity schema, constraints, revocation-ready credential storage, patient grants, device assignment history and idempotency on MariaDB {$version}.\n";
     } finally {
         // Remove only synthetic records created by this test, in FK-safe order.
-        $pdo->prepare('DELETE FROM security_audit_events WHERE target_id = :id')->execute(['id' => $deviceId]);
+        $pdo->prepare('DELETE FROM security_audit_events WHERE target_id = :target_id OR actor_id = :actor_id')->execute(['target_id' => $deviceId, 'actor_id' => $deviceId]);
         $pdo->prepare('DELETE FROM telemetry_idempotency_keys WHERE device_id = :id')->execute(['id' => $deviceId]);
         $pdo->prepare('DELETE FROM device_patient_assignments WHERE device_id = :id')->execute(['id' => $deviceId]);
         $pdo->prepare('DELETE FROM device_credentials WHERE device_id = :id')->execute(['id' => $deviceId]);

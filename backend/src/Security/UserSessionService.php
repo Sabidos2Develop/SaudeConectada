@@ -16,6 +16,7 @@ final class UserSessionService
     private ?PDO $connection = null;
     private ?array $principal = null;
     private ?string $sessionToken = null;
+    private static ?string $dummyPasswordHash = null;
 
     public function __construct(?Closure $connectionFactory = null)
     {
@@ -106,6 +107,10 @@ final class UserSessionService
      */
     public function login(string $loginIdentifier, string $password): ?array
     {
+        // Initialize the same password algorithm/cost for all login paths, before
+        // knowing whether the requested account exists. The static hash is reused
+        // by this PHP worker, avoiding a bcrypt-vs-Argon2id timing distinction.
+        $dummyHash = self::dummyPasswordHash();
         $pdo = $this->connection();
         $statement = $pdo->prepare(
             'SELECT user_id, login_identifier, display_name, password_hash, role, status
@@ -117,7 +122,6 @@ final class UserSessionService
         $row = $statement->fetch();
 
         // Keep the external response identical for unknown, inactive and invalid accounts.
-        $dummyHash = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
         $hashToVerify = is_array($row) ? (string) $row['password_hash'] : $dummyHash;
         $passwordValid = password_verify($password, $hashToVerify);
 
@@ -267,6 +271,20 @@ final class UserSessionService
         }
 
         return implode('; ', $parts);
+    }
+
+    private static function dummyPasswordHash(): string
+    {
+        if (self::$dummyPasswordHash === null) {
+            $algorithm = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
+            $hash = password_hash(bin2hex(random_bytes(32)), $algorithm);
+            if (!is_string($hash)) {
+                throw new RuntimeException('Não foi possível inicializar o verificador de credenciais.');
+            }
+            self::$dummyPasswordHash = $hash;
+        }
+
+        return self::$dummyPasswordHash;
     }
 
     private function readSessionCookie(Request $request): ?string
