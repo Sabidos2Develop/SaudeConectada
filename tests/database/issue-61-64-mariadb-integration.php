@@ -64,6 +64,7 @@ $patientOne = 'qa-6164-patient-a-' . $suffix;
 $patientTwo = 'qa-6164-patient-b-' . $suffix;
 $deviceOne = 'qa-6164-device-a-' . $suffix;
 $deviceTwo = 'qa-6164-device-b-' . $suffix;
+$deviceThree = 'qa-6164-device-c-' . $suffix;
 $createdTelemetryIds = [];
 $createdAlertIds = [];
 $assignmentRepository = new PdoDeviceRepository(static fn (): PDO => $pdo);
@@ -105,6 +106,16 @@ try {
     );
     $device->execute(['device_id' => $deviceOne, 'display_name' => 'SmartBand Sintética A']);
     $device->execute(['device_id' => $deviceTwo, 'display_name' => 'SmartBand Sintética B']);
+    $device->execute(['device_id' => $deviceThree, 'display_name' => 'SmartBand Sintética C']);
+
+    $invalidIntervalRejected = false;
+    try {
+        $pdo->prepare('UPDATE devices SET communication_interval_seconds = 7 WHERE device_id = :device_id')
+            ->execute(['device_id' => $deviceThree]);
+    } catch (PDOException) {
+        $invalidIntervalRejected = true;
+    }
+    issue6164Expect($invalidIntervalRejected, 'Constraint MariaDB deve permitir somente 5, 10 ou 30 segundos.');
 
     // Start with two valid active assignments, one per patient/device.
     $first = $assignmentRepository->assignDevice($deviceOne, $patientOne, $grantorId, false);
@@ -171,6 +182,23 @@ try {
     $assignmentRepository->assignDevice($deviceTwo, $patientTwo, $grantorId, false);
     $deviceTwoResult = $assignmentRepository->findDevice($deviceTwo);
     issue6164Expect($deviceTwoResult['assignment']['communication_state'] === 'awaiting_first_reading', 'Associação sem leitura deve aguardar a primeira leitura.');
+
+    // The database constraint must reject a direct insert that bypasses the repository/controller.
+    $directConstraintRejected = false;
+    try {
+        $pdo->prepare(
+            'INSERT INTO device_patient_assignments (
+                device_id, patient_id, assigned_by_user_id, started_at_utc
+             ) VALUES (:device_id, :patient_id, :actor_id, UTC_TIMESTAMP(6))'
+        )->execute([
+            'device_id' => $deviceThree,
+            'patient_id' => $patientOne,
+            'actor_id' => $grantorId,
+        ]);
+    } catch (PDOException) {
+        $directConstraintRejected = true;
+    }
+    issue6164Expect($directConstraintRejected, 'Constraint única deve impedir associação ativa duplicada por paciente mesmo em INSERT direto.');
 
     // Add synthetic alerts, one for each patient. Only patientOne belongs to the reporting scope.
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -265,6 +293,21 @@ try {
     issue6164Expect($indicators['alert_timings']['time_to_acknowledgement']['average_seconds'] === 30.0, 'Tempo de reconhecimento deve ser calculado em segundos a partir da criação.');
     issue6164Expect($indicators['alert_timings']['time_to_resolution']['average_seconds'] === 120.0, 'Tempo de resolução deve ser calculado em segundos a partir da criação.');
 
+    // Explicitly exercise the no-update state without sleeping in CI.
+    $pdo->prepare(
+        'UPDATE device_patient_assignments SET started_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 30 SECOND)
+         WHERE device_id = :device_id AND ended_at_utc IS NULL'
+    )->execute(['device_id' => $deviceOne]);
+    $pdo->prepare(
+        'UPDATE devices SET communication_interval_seconds = 5 WHERE device_id = :device_id'
+    )->execute(['device_id' => $deviceOne]);
+    $pdo->prepare(
+        'UPDATE telemetry_records SET received_at_utc = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 10 SECOND)
+         WHERE id IN (' . implode(',', array_map('intval', $createdTelemetryIds)) . ')'
+    )->execute();
+    $noUpdate = $assignmentRepository->findDevice($deviceOne);
+    issue6164Expect($noUpdate['assignment']['communication_state'] === 'no_update', 'Leitura além do intervalo configurado deve gerar no_update.');
+
     $empty = $dashboardRepository->summary([], $from, $to);
     issue6164Expect($empty['patients']['with_read_grant'] === 0 && $empty['alerts']['created_in_period'] === 0 && $empty['alerts']['pending_current'] === 0, 'Escopo vazio deve retornar zeros sem revelar dados globais.');
 
@@ -285,13 +328,15 @@ try {
         'one' => $deviceOne,
         'two' => $deviceTwo,
     ]);
-    $pdo->prepare('DELETE FROM device_patient_assignments WHERE device_id IN (:one, :two)')->execute([
+    $pdo->prepare('DELETE FROM device_patient_assignments WHERE device_id IN (:one, :two, :three)')->execute([
         'one' => $deviceOne,
         'two' => $deviceTwo,
+        'three' => $deviceThree,
     ]);
-    $pdo->prepare('DELETE FROM devices WHERE device_id IN (:one, :two)')->execute([
+    $pdo->prepare('DELETE FROM devices WHERE device_id IN (:one, :two, :three)')->execute([
         'one' => $deviceOne,
         'two' => $deviceTwo,
+        'three' => $deviceThree,
     ]);
     $pdo->prepare('DELETE FROM patients WHERE patient_id IN (:one, :two)')->execute([
         'one' => $patientOne,
