@@ -46,6 +46,11 @@ final class HistoryTestRepository implements TelemetryRepositoryInterface
         return '1';
     }
 
+    public function addRecord(array $record): void
+    {
+        $this->records[] = $record;
+    }
+
     public function findHistory(
         string $patientId,
         string $fromUtc,
@@ -191,6 +196,25 @@ expectHistory(array_column($deviceBody['data'], 'metric') === ['spo2', 'fall_sen
 expectHistory($deviceBody['pagination']['total'] === 2, 'COUNT deve aplicar o filtro de dispositivo.');
 $tests++;
 
+$minimumDeviceId = 'x';
+$maximumDeviceId = str_repeat('é', 128);
+$repository->addRecord(historyRecord('9007199254740996', 'pat-9921', 'spo2', 97, $timestamp, $minimumDeviceId));
+$repository->addRecord(historyRecord('9007199254740997', 'pat-9921', 'spo2', 96, $timestamp, $maximumDeviceId));
+
+foreach ([
+    [$minimumDeviceId, '9007199254740996'],
+    [$maximumDeviceId, '9007199254740997'],
+] as [$boundaryDeviceId, $expectedRecordId]) {
+    $boundaryResponse = $application->handle(new Request(
+        'GET',
+        '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&device_id=' . rawurlencode($boundaryDeviceId)
+    ));
+    $boundaryBody = json_decode($boundaryResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistory($boundaryResponse->statusCode() === 200, 'device_id com comprimento entre 1 e 128 caracteres deve ser aceito.');
+    expectHistory(array_column($boundaryBody['data'], 'id') === [$expectedRecordId], 'Filtro deve preservar o identificador de dispositivo no limite testado.');
+    $tests++;
+}
+
 $metricFilter = $application->handle(new Request(
     'GET',
     '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=spo2'
@@ -239,6 +263,8 @@ expectHistory($anonymousHistory->statusCode() === 401, 'Histórico deve negar us
 expectHistory($repository->calls === $beforeAnonymous, 'Usuário anônimo não pode consultar o repository.');
 $tests++;
 
+$deviceIdTooLong = rawurlencode(str_repeat('é', 129));
+
 $invalidQueries = [
     ['/api/v1/telemetry?patient_id=pat-9921', 'Parâmetros from e to obrigatórios.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00&to=2026-11-30T00%3A00%3A00Z', 'from exige timezone.'],
@@ -248,6 +274,7 @@ $invalidQueries = [
     ['/api/v1/telemetry?patient_id=pat-9921&from=1000-01-01T00%3A00%3A00%2B23%3A00&to=1000-01-02T00%3A00%3A00Z', 'A normalização UTC não pode sair do intervalo DATETIME do MariaDB.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&metric=temperature%20OR%201%3D1', 'Métrica desconhecida deve ser rejeitada.'],
     ['/api/v1/telemetry?patient_id=pat-9921&device_id=%20&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z', 'device_id vazio deve ser rejeitado.'],
+    ['/api/v1/telemetry?patient_id=pat-9921&device_id=' . $deviceIdTooLong . '&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z', 'device_id acima de 128 caracteres Unicode deve ser rejeitado.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&page=0', 'page zero deve ser rejeitada.'],
     ['/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z&per_page=101', 'per_page acima de 100 deve ser rejeitado.'],
     ['/api/v1/telemetry?patient_id=pat-9921&patient_id=pat-other&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z', 'Parâmetro repetido deve ser rejeitado.'],
