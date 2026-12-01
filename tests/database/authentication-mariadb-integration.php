@@ -51,6 +51,8 @@ try {
         $pdo->prepare('DELETE FROM alerts WHERE id = :id')->execute(['id' => $fixtureAlertId]);
     }
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
+    $cleanupAudit = $pdo->prepare("DELETE FROM security_audit_events WHERE actor_id IN ({$placeholders}) OR target_id IN ({$placeholders})");
+    $cleanupAudit->execute(array_merge($testUserIds, $testUserIds));
     $cleanupGrants = $pdo->prepare("DELETE FROM user_patient_access WHERE user_id IN ({$placeholders}) OR granted_by_user_id IN ({$placeholders})");
     $cleanupGrants->execute(array_merge($testUserIds, $testUserIds));
     $cleanupSessions = $pdo->prepare("DELETE FROM user_sessions WHERE user_id IN ({$placeholders})");
@@ -291,6 +293,8 @@ try {
     echo 'OK: ' . $tests . " grupos de integração MariaDB para login, sessão, CSRF, revogação e autorização.\n";
 } finally {
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
+    $cleanupAudit = $pdo->prepare("DELETE FROM security_audit_events WHERE actor_id IN ({$placeholders}) OR target_id IN ({$placeholders})");
+    $cleanupAudit->execute(array_merge($testUserIds, $testUserIds));
     $cleanupGrants = $pdo->prepare("DELETE FROM user_patient_access WHERE user_id IN ({$placeholders}) OR granted_by_user_id IN ({$placeholders})");
     $cleanupGrants->execute(array_merge($testUserIds, $testUserIds));
     $cleanupSessions = $pdo->prepare("DELETE FROM user_sessions WHERE user_id IN ({$placeholders})");
