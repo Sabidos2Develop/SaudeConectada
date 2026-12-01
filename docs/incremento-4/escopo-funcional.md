@@ -294,7 +294,7 @@ A Issue #25 está encerrada para o modo local. As novas rotas devem reutilizar a
 
 A tabela separa a existência de implementação na `main`, a evidência de validação de cada entrega e o aceite global do Incremento 4. Uma PR integrada ou um workflow verde não significa, isoladamente, que todos os critérios da Issue correspondente foram aceitos.
 
-| Critério | Implementação/integracão atual | Validação e aceite |
+| Critério | Implementação/integração atual | Validação e aceite |
 |---|---|---|
 | Escopo, perfis, permissões e segurança transversal | **Parcial.** Autenticação de usuários, sessões, papéis, concessões por paciente, autenticação de SmartBands, CSRF e controles operacionais do modo local foram integrados. | **Issue #25 encerrada** para o escopo exclusivamente local. O mapeamento específico de permissões para dispositivos, dashboard e relatórios ainda precisa ser definido e validado. |
 | Navegação, telas e jornadas do MVP | **Documentado como proposta** nesta minuta. | **Pendente.** Aprovação de Produto, Front-end e líder técnico ainda não registrada. |
