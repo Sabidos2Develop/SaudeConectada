@@ -15,6 +15,8 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 - [Registro de decisões técnicas](decisions/README.md)
 - [Roteiro de demonstração ponta a ponta do Incremento 3 — Issue #52](runbooks/incremento-3-e2e.md)
 - [Passagem técnica para o Incremento 4](increments/incremento-4-handoff.md)
+- [Escopo funcional do Incremento 4 — minuta em revisão / Issue #58](incremento-4/escopo-funcional.md)
+- [Inventário de contratos Backend do Incremento 4 — Issue #59](increments/incremento-4-api-contracts.md)
 
 ## Estado dos incrementos
 
@@ -24,7 +26,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 
 ## Segurança
 
-A Issue #25 permanece como trilha transversal. A API deve continuar em ambiente local/controlado e utilizar dados sintéticos até que autenticação/autorização, isolamento por paciente, HTTPS e demais controles aplicáveis estejam implementados e validados.
+A execução atual é exclusivamente local, com API em `127.0.0.1:8080`, simulador em `127.0.0.1:5500` e MariaDB em `127.0.0.1:3307`. Os controles de autenticação/autorização, isolamento por paciente e operação local da Issue #25 foram implementados, validados e a Issue foi encerrada. Todos os dados atuais são sintéticos. Não alterar os binds para `0.0.0.0`, encaminhar portas ou expor serviços na LAN/Internet. Qualquer futura implantação externa ou uso de dados reais exige uma nova etapa de segurança e aprovação do QA.
 
 ## Convenções
 
