@@ -87,7 +87,7 @@ final class TelemetryHistoryController
         if ($deviceId !== null) {
             if (trim($deviceId) === '') {
                 $this->addError($errors, 'device_id', 'empty', 'O identificador do dispositivo não pode estar vazio.');
-            } elseif (preg_match('/\\A.{1,128}\\z/us', $deviceId) !== 1) {
+            } elseif (preg_match('/\A.{1,128}\z/us', $deviceId) !== 1) {
                 $this->addError($errors, 'device_id', 'invalid_length', 'O identificador do dispositivo deve ter no máximo 128 caracteres Unicode.');
             }
         }
