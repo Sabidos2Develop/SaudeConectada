@@ -29,7 +29,6 @@ final class AuthController
 
         if (
             !is_array($payload)
-            || array_is_list($payload)
             || array_diff(array_keys($payload), ['login_identifier', 'password']) !== []
             || !isset($payload['login_identifier'], $payload['password'])
             || !is_string($payload['login_identifier'])
