@@ -35,12 +35,10 @@ function mockApi() {
         alerts: { created_in_period: 0, pending_current: 0, pending_created_in_period: 0, by_status_created_in_period: {}, by_priority_created_in_period: {}, recent: [] },
         telemetry: { received_in_period: 0, by_metric: { spo2: 0, heart_rate: 0, temperature: 0, blood_pressure: 0, fall_sensor: 0, panic_button: 0 }, recent: [] },
       } }
+    } else if (path === '/api/v1/patients/detail') {
+      body = { data: { patient_id: 'pat-synth-01', display_name: 'Paciente Sintético', status: 'active', created_at: '2026-11-01T10:00:00.000000Z', updated_at: '2026-12-01T10:00:00.000000Z' } }
     } else if (path === '/api/v1/patients') {
-      if (new URL(String(input)).searchParams.has('patient_id')) {
-        body = { data: { patient_id: 'pat-synth-01', display_name: 'Paciente Sintético', status: 'active', created_at: '2026-11-01T10:00:00.000000Z', updated_at: '2026-12-01T10:00:00.000000Z' } }
-      } else {
-        body = { data: [], pagination: { page: 1, per_page: 20, total: 0, total_pages: 0 } }
-      }
+      body = { data: [], pagination: { page: 1, per_page: 20, total: 0, total_pages: 0 } }
     } else if (path === '/api/v1/indicators') {
       body = { data: {
         period: { from_utc: '2026-11-24T00:00:00.000000Z', to_utc: '2026-12-01T00:00:00.000000Z', interval: '[from, to)', bucket: 'day' },
