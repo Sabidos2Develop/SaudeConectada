@@ -284,6 +284,15 @@ try {
         );
         $createdPatientIds[] = $legacyPatientId;
 
+        $legacyHistory = $pdo->prepare(
+            'SELECT COUNT(*) FROM telemetry_records WHERE BINARY patient_id = BINARY :patient_id'
+        );
+        $legacyHistory->execute(['patient_id' => $legacyPatientId]);
+        patientDatabaseExpect(
+            (int) $legacyHistory->fetchColumn() === 1,
+            'Criar perfil não pode alterar o registro histórico com patient_id exato: ' . $case
+        );
+
         $detailLegacyResponse = $legacyApi->handle(new Request(
             'GET',
             '/api/v1/patients/detail?patient_id=' . rawurlencode($legacyPatientId)

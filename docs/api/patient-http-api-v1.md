@@ -12,7 +12,7 @@ O cadastro contém somente:
 
 | Campo | Regra |
 |---|---|
-| \`patient_id\` | Identificador estável e único, de 1 a 128 caracteres Unicode; não muda no update e mantém compatibilidade textual com o histórico. |
+| \`patient_id\` | Identificador opaco estável e único, com a mesma validação de SC-TELEMETRY v1.0: string Unicode de 1 a 128 caracteres, não vazia após trim() do PHP. Espaços nas extremidades e caracteres de controle são preservados; o valor não é aparado, normalizado ou reescrito. Não muda no update. |
 | \`display_name\` | Texto Unicode não vazio após trim, até 255 caracteres. Espaços internos são preservados. |
 | \`status\` | \`active\` ou \`inactive\`; novos perfis começam como \`active\`. |
 | \`created_at\` | Gerado pelo servidor em UTC; não editável pelo cliente. |
@@ -77,7 +77,7 @@ Escopo autorizado vazio retorna HTTP 200 com \`data: []\`, \`total: 0\` e \`tota
 
 ### GET /api/v1/patients/detail?patient_id={id}
 
-Consulta um único perfil cadastral. Aceita somente o parâmetro \`patient_id\`. Resposta HTTP 200 com \`data\` no mesmo formato de um item da listagem. Perfil inexistente ou fora do escopo retorna HTTP 404, evitando revelar existência de cadastro fora do escopo autorizado.
+Consulta um único perfil cadastral. Aceita somente o parâmetro `patient_id`. O cliente deve codificar o valor na query string (URL encoding), especialmente quando contiver espaços ou caracteres de controle; o Backend decodifica e preserva o valor original. Resposta HTTP 200 com `data` no mesmo formato de um item da listagem. Perfil inexistente ou fora do escopo retorna HTTP 404, evitando revelar existência de cadastro fora do escopo autorizado.
 
 A ausência de perfil cadastral não implica ausência de telemetria ou alertas históricos para o mesmo identificador.
 
