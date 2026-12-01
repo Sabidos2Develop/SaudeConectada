@@ -89,31 +89,36 @@ final class PdoDeviceRepository implements DeviceRepositoryInterface
     public function findDevice(string $deviceId): ?array
     {
         try {
-            $statement = $this->connection()->prepare(
-                'SELECT d.device_id, d.display_name, d.status,
-                        d.communication_interval_seconds, d.created_at_utc,
-                        d.updated_at_utc, d.last_seen_at_utc,
-                        a.assignment_id, a.patient_id, p.display_name AS patient_display_name,
-                        a.started_at_utc,
-                        (SELECT MAX(t.received_at_utc)
-                         FROM telemetry_records t
-                         WHERE t.device_id = d.device_id
-                           AND t.patient_id = a.patient_id
-                           AND t.received_at_utc >= a.started_at_utc) AS last_received_at_utc,
-                        UTC_TIMESTAMP(6) AS evaluated_at_utc
-                 FROM devices d
-                 LEFT JOIN device_patient_assignments a
-                   ON a.device_id = d.device_id AND a.ended_at_utc IS NULL
-                 LEFT JOIN patients p ON p.patient_id = a.patient_id
-                 WHERE d.device_id = :device_id
-                 LIMIT 1'
-            );
-            $statement->execute(['device_id' => $deviceId]);
-            $row = $statement->fetch(PDO::FETCH_ASSOC);
-            return is_array($row) ? $this->mapDevice($row) : null;
+            return $this->findDeviceUsing($this->connection(), $deviceId);
         } catch (Throwable $exception) {
             throw new DevicePersistenceException('Não foi possível consultar o dispositivo.', $exception);
         }
+    }
+
+    private function findDeviceUsing(PDO $pdo, string $deviceId): ?array
+    {
+        $statement = $pdo->prepare(
+            'SELECT d.device_id, d.display_name, d.status,
+                    d.communication_interval_seconds, d.created_at_utc,
+                    d.updated_at_utc, d.last_seen_at_utc,
+                    a.assignment_id, a.patient_id, p.display_name AS patient_display_name,
+                    a.started_at_utc,
+                    (SELECT MAX(t.received_at_utc)
+                     FROM telemetry_records t
+                     WHERE t.device_id = d.device_id
+                       AND t.patient_id = a.patient_id
+                       AND t.received_at_utc >= a.started_at_utc) AS last_received_at_utc,
+                    UTC_TIMESTAMP(6) AS evaluated_at_utc
+             FROM devices d
+             LEFT JOIN device_patient_assignments a
+               ON a.device_id = d.device_id AND a.ended_at_utc IS NULL
+             LEFT JOIN patients p ON p.patient_id = a.patient_id
+             WHERE d.device_id = :device_id
+             LIMIT 1'
+        );
+        $statement->execute(['device_id' => $deviceId]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? $this->mapDevice($row) : null;
     }
 
     public function updateDevice(string $deviceId, array $changes, string $actorId): array
@@ -148,11 +153,11 @@ final class PdoDeviceRepository implements DeviceRepositoryInterface
             }
 
             $this->audit($pdo, $actorId, 'device.updated', $deviceId, $changes);
-            $pdo->commit();
-            $device = $this->findDevice($deviceId);
+            $device = $this->findDeviceUsing($pdo, $deviceId);
             if ($device === null) {
                 throw new DeviceNotFoundException('Dispositivo não encontrado após atualização.');
             }
+            $pdo->commit();
             return $device;
         } catch (DevicePersistenceException $exception) {
             if ($pdo->inTransaction()) {
