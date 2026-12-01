@@ -4,7 +4,7 @@ Aplicação web do Saúde Conectada em React 19, TypeScript, Vite, Tailwind CSS 
 
 ## Executar localmente
 
-Requer Node.js 20.19+ ou 22.12+. Na pasta `frontend/`:
+Requer Node.js 22.22.2+ (linha 22.x) ou Node.js 24.15.0+ (linha 24.x), conforme os requisitos das dependências de teste atualmente travadas no package-lock.json. Na pasta `frontend/`:
 
 | Comando | Uso |
 |---|---|
