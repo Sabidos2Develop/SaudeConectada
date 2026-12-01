@@ -27,13 +27,14 @@ final class DeviceUpdateController
     public function __invoke(Request $request): Response
     {
         try {
-            $body = json_decode($request->body(), true, 32, JSON_THROW_ON_ERROR);
+            $body = json_decode($request->body(), false, 32, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return $this->invalid([['field' => 'body', 'code' => 'invalid_json', 'message' => 'O corpo deve ser JSON válido.']]);
         }
-        if (!is_array($body) || array_is_list($body)) {
+        if (!is_object($body)) {
             return $this->invalid([['field' => 'body', 'code' => 'invalid_object', 'message' => 'O corpo deve ser um objeto JSON.']]);
         }
+        $body = (array) $body;
         $errors = [];
         foreach (array_keys($body) as $key) {
             if (!in_array($key, self::ALLOWED, true)) {
