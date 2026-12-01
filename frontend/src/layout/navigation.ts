@@ -1,13 +1,16 @@
-import { Activity, Bell, LayoutDashboard, ShieldCheck, Terminal, Users, type LucideIcon } from 'lucide-react'
+import { Activity, BarChart3, Bell, Cpu, FileText, LayoutDashboard, ScrollText, SlidersHorizontal, Users, type LucideIcon } from 'lucide-react'
 
 export type AppSection = { path: string; label: string; Icon: LucideIcon }
 
-/** Seções da aplicação, na ordem do cabeçalho do Figma. */
+/** Módulos implementados e áreas reservadas; o HeaderNav move as abas excedentes para "Mais". */
 export const sections: readonly AppSection[] = [
-  { path: '/', label: 'Painel & Indicadores', Icon: LayoutDashboard },
-  { path: '/prontuario', label: 'Prontuário & 5 Sensores', Icon: Activity },
-  { path: '/pacientes', label: 'Pacientes & Dispositivos', Icon: Users },
-  { path: '/triagem', label: 'Triagem Determinística', Icon: Bell },
-  { path: '/console-iot', label: 'Console IoT & Simulador', Icon: Terminal },
-  { path: '/auditoria', label: 'Auditoria, RBAC & IA', Icon: ShieldCheck },
+  { path: '/', label: 'Painel operacional', Icon: LayoutDashboard },
+  { path: '/pacientes', label: 'Pacientes', Icon: Users },
+  { path: '/dispositivos', label: 'SmartBands', Icon: Cpu },
+  { path: '/prontuario', label: 'Prontuário', Icon: Activity },
+  { path: '/triagem', label: 'Alertas', Icon: Bell },
+  { path: '/indicadores', label: 'Indicadores', Icon: BarChart3 },
+  { path: '/relatorios-ia', label: 'Relatórios IA', Icon: FileText },
+  { path: '/regras', label: 'Regras', Icon: SlidersHorizontal },
+  { path: '/auditoria', label: 'Auditoria', Icon: ScrollText },
 ]
