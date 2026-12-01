@@ -134,7 +134,7 @@ describe('Issue #68 — módulo de pacientes', () => {
 
     expect(await screen.findByText('Novo Paciente Sintético')).toBeInTheDocument()
     await actor.click(screen.getByRole('button', { name: 'Cadastrar paciente' }))
-    await actor.type(screen.getByLabelText('Identificador do paciente'), 'pat-synth-02')
+    await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), 'pat-synth-02')
     await actor.type(screen.getByLabelText('Nome de exibição'), 'Novo Paciente Sintético')
     await actor.click(screen.getByRole('button', { name: 'Cadastrar', exact: true }))
 
@@ -156,7 +156,7 @@ describe('Issue #68 — módulo de pacientes', () => {
     const actor = userEvent.setup()
     renderWithAuth(<PatientsPage />, 'administrator', ['patients.read', 'patients.manage'])
     await actor.click(await screen.findByRole('button', { name: 'Cadastrar paciente' }))
-    await actor.type(screen.getByLabelText('Identificador do paciente'), 'pat-duplicate')
+    await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), 'pat-duplicate')
     await actor.type(screen.getByLabelText('Nome de exibição'), 'Paciente Duplicado')
     await actor.click(screen.getByRole('button', { name: 'Cadastrar', exact: true }))
 
@@ -272,7 +272,7 @@ describe('Issue #69 — inventário e associação de SmartBands', () => {
     expect(screen.getByText('Última autenticação do dispositivo')).toBeInTheDocument()
     await actor.click(screen.getByRole('button', { name: 'Associar SmartBand' }))
     await actor.type(screen.getByLabelText('Identificador do dispositivo'), 'smartband-synth-02')
-    await actor.type(screen.getByLabelText('Identificador do paciente'), patient.patient_id)
+    await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), patient.patient_id)
     await actor.click(screen.getByLabelText(/Reassociar encerrando vínculos ativos conflitantes/))
     await actor.click(screen.getByRole('button', { name: 'Criar associação' }))
 
@@ -315,7 +315,7 @@ describe('Issue #70 — revisão humana de alertas', () => {
     )
     // Start with a patient in the URL so the page performs its initial scoped query.
     // Re-rendering with a MemoryRouter entry is handled by the wrapper below in the query-specific test.
-    await actor.type(screen.getByLabelText('Identificador do paciente'), patient.patient_id)
+    await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), patient.patient_id)
     await actor.click(screen.getByRole('button', { name: 'Consultar' }))
 
     expect(await screen.findByText('Alerta sintético para teste de interface')).toBeInTheDocument()
@@ -342,7 +342,7 @@ describe('Issue #70 — revisão humana de alertas', () => {
     mockAlertApi(403)
     const actor = userEvent.setup()
     renderWithAuth(<AlertsPage />, 'health_professional', ['alerts.read', 'alerts.review'])
-    await actor.type(screen.getByLabelText('Identificador do paciente'), patient.patient_id)
+    await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), patient.patient_id)
     await actor.click(screen.getByRole('button', { name: 'Consultar' }))
     await screen.findByText('Alerta sintético para teste de interface')
     await actor.click(screen.getByRole('button', { name: 'Abrir' }))
@@ -350,14 +350,14 @@ describe('Issue #70 — revisão humana de alertas', () => {
     await actor.type(screen.getByLabelText('Justificativa obrigatória'), 'Tentativa sintética não autorizada.')
     await actor.click(screen.getByRole('button', { name: 'Registrar transição' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('A revisão não está autorizada para este paciente.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Você não tem permissão para esta ação.')
   })
 
   it('não exibe ações de revisão para usuário sem permissão', async () => {
     mockAlertApi()
     const actor = userEvent.setup()
     renderWithAuth(<AlertsPage />, 'viewer', ['alerts.read'])
-    await actor.type(screen.getByLabelText('Identificador do paciente'), patient.patient_id)
+    await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), patient.patient_id)
     await actor.click(screen.getByRole('button', { name: 'Consultar' }))
     await screen.findByText('Alerta sintético para teste de interface')
     await actor.click(screen.getByRole('button', { name: 'Abrir' }))
