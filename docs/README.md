@@ -10,6 +10,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 - [Contrato de regras determinísticas e alertas SC-ALERTS v1.0](contracts/deterministic-alerts-v1.md)
 - [API HTTP de recebimento de telemetria e CORS](api/telemetry-http-api-v1.md)
 - [API HTTP de cadastro e consulta de pacientes — Issue #60](api/patient-http-api-v1.md)
+- [API HTTP de dispositivos, dashboard e indicadores — Issues #61, #63 e #64](api/incremento-4-devices-dashboard-indicators-v1.md)
 - [Modelo de dados MariaDB aprovado — Incremento 2 / Issue #28](database/modelo-dados-mariadb-v1-proposta.md)
 - [Execução de migrations, versionamento e rollback](../backend/database/migrations/README.md)
 - [Registro de decisões técnicas](decisions/README.md)
@@ -24,7 +25,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 
 ## Segurança
 
-A Issue #25 permanece como trilha transversal. A API deve continuar em ambiente local/controlado e utilizar dados sintéticos até que autenticação/autorização, isolamento por paciente, HTTPS e demais controles aplicáveis estejam implementados e validados.
+A execução atual é exclusivamente local, com API em `127.0.0.1:8080`, simulador em `127.0.0.1:5500` e MariaDB em `127.0.0.1:3307`. Os controles de autenticação/autorização, isolamento por paciente e operação local da Issue #25 foram integrados e a Issue foi encerrada para esse escopo. Todos os dados atuais são sintéticos. Não alterar os binds para `0.0.0.0`, encaminhar portas ou expor serviços na LAN/Internet. Qualquer futura implantação externa ou uso de dados reais exige nova etapa de segurança e aprovação do QA.
 
 ## Convenções
 
