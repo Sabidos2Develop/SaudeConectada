@@ -1,6 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AlertsPage } from '../pages/AlertsPage'
 import { DashboardPage } from '../pages/DashboardPage'
@@ -101,7 +102,7 @@ function makeAdapter(role: UserRole, permissions: string[]): AuthAdapter {
   }
 }
 
-function renderWithAuth(ui: React.ReactNode, role: UserRole, permissions: string[]) {
+function renderWithAuth(ui: ReactNode, role: UserRole, permissions: string[]) {
   return render(
     <MemoryRouter>
       <AuthProvider adapter={makeAdapter(role, permissions)}>{ui}</AuthProvider>
