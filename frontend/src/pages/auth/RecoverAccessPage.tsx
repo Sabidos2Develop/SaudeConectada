@@ -2,11 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../auth/AuthProvider'
 import { AuthError } from '../../auth/types'
-import { AuthField, AuthMessage, AuthShell, AuthSubmit, authLinkClass } from './AuthShell'
+import { AuthField, AuthMessage, AuthShell, AuthSubmit, PasswordManagedByOperator, authLinkClass } from './AuthShell'
 import { authErrorMessage } from './messages'
 
 export function RecoverAccessPage() {
-  const { requestPasswordReset } = useAuth()
+  const { requestPasswordReset, supportsPasswordReset } = useAuth()
   const [status, setStatus] = useState<'idle' | 'submitting' | 'sent'>('idle')
   const [error, setError] = useState<string | null>(null)
 
@@ -28,6 +28,8 @@ export function RecoverAccessPage() {
       setStatus('idle')
     }
   }
+
+  if (!supportsPasswordReset) return <PasswordManagedByOperator />
 
   return (
     <AuthShell title="Recuperar acesso" description="Informe seu e-mail institucional para receber as instruções.">

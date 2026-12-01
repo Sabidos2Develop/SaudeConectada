@@ -40,6 +40,7 @@ const session: Session = { user: { id: 'u-1', displayName: 'Profissional Sintét
 /** Double exclusivo de teste; não é mecanismo de autenticação. */
 const adapter: AuthAdapter = {
   mode: 'official',
+  supportsPasswordReset: true,
   restoreSession: async () => session,
   signIn: async () => session,
   signOut: async () => {},

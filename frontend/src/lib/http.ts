@@ -38,11 +38,15 @@ export function setRequestPreparer(preparer: RequestPreparer | null) {
 
 const baseUrl = () => (import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8080').replace(/\/+$/, '')
 
+/** Endereço completo de uma rota da API. */
+export const apiUrl = (path: string) => `${baseUrl()}${path}`
+
 /** Mensagens exibíveis ao usuário; o texto retornado pelo servidor não é repassado à interface. */
 function messageFor(status: number) {
   if (status === 401) return 'Sua sessão expirou. Entre novamente.'
   if (status === 403) return 'Você não tem permissão para esta ação.'
   if (status === 404) return 'Registro não encontrado.'
+  if (status === 429) return 'Muitas solicitações em pouco tempo. Aguarde alguns minutos e tente novamente.'
   if (status >= 500) return 'Serviço indisponível no momento. Tente novamente em instantes.'
   return 'Não foi possível concluir a solicitação.'
 }
@@ -57,7 +61,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   let response: Response
   try {
-    response = await fetch(`${baseUrl()}${path}`, request)
+    response = await fetch(apiUrl(path), request)
   } catch {
     throw new ApiError(0, 'network_error', 'Não foi possível conectar ao servidor.')
   }

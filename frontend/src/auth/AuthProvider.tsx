@@ -10,6 +10,7 @@ type AuthState =
 type AuthContextValue = {
   state: AuthState
   mode: AuthAdapterMode
+  supportsPasswordReset: boolean
   signIn(credentials: SignInCredentials): Promise<void>
   signOut(): Promise<void>
   requestPasswordReset(email: string): Promise<void>
@@ -69,6 +70,7 @@ export function AuthProvider({ adapter, children }: { adapter: AuthAdapter; chil
     () => ({
       state,
       mode: adapter.mode,
+      supportsPasswordReset: adapter.supportsPasswordReset,
       signIn,
       signOut,
       requestPasswordReset: (email) => adapter.requestPasswordReset(email),
