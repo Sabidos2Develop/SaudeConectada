@@ -49,9 +49,7 @@ final class DeviceDetailController
         if ($this->access->authenticatedActorId() === null) {
             return Response::json(['error' => ['code' => 'authentication_required', 'message' => 'Autenticação obrigatória.']], 401, ['Cache-Control' => 'no-store']);
         }
-        if (!$this->access->canManageDevices()) {
-            return Response::json(['error' => ['code' => 'device_management_forbidden', 'message' => 'Somente administradores podem gerenciar dispositivos.']], 403);
-        }
+        $isAdministrator = $this->access->canManageDevices();
 
         try {
             $repository = ($this->repositoryFactory)();
@@ -60,6 +58,14 @@ final class DeviceDetailController
             }
             $device = $repository->findDevice($deviceId);
             if ($device === null) {
+                return Response::json(['error' => ['code' => 'device_not_found', 'message' => 'Dispositivo não encontrado.']], 404);
+            }
+            $patientId = $device['assignment']['patient_id'] ?? null;
+            if (!$isAdministrator && (
+                !is_string($patientId)
+                || !$this->access->canReadDevicesForPatient($patientId)
+            )) {
+                // Do not reveal a device outside the caller's patient scope.
                 return Response::json(['error' => ['code' => 'device_not_found', 'message' => 'Dispositivo não encontrado.']], 404);
             }
             return Response::json(['data' => $device], 200, ['Cache-Control' => 'no-store']);
