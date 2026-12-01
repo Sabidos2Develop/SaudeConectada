@@ -35,6 +35,9 @@ use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
 use SaudeConectada\Backend\Security\DeviceCredentialAuthenticatorInterface;
 use SaudeConectada\Backend\Security\PdoAuthenticatedUserContext;
 use SaudeConectada\Backend\Security\PdoDeviceCredentialAuthenticator;
+use SaudeConectada\Backend\Security\PdoRateLimiter;
+use SaudeConectada\Backend\Security\RateLimiterInterface;
+use SaudeConectada\Backend\Security\TelemetryTimestampPolicy;
 use SaudeConectada\Backend\Security\UserSessionService;
 use SaudeConectada\Backend\Validation\Telemetry\TelemetryMessageValidator;
 
@@ -45,6 +48,8 @@ final class Application
     private UserSessionService $userSessions;
     private ?PdoAuthenticatedUserContext $userContext = null;
     private DeviceCredentialAuthenticatorInterface $deviceAuthenticator;
+    private RateLimiterInterface $rateLimiter;
+    private TelemetryTimestampPolicy $timestampPolicy;
 
     public function __construct(
         ?CorsPolicy $corsPolicy = null,
@@ -53,7 +58,9 @@ final class Application
         ?Closure $alertRepositoryFactory = null,
         ?PatientAccessContextInterface $patientAccessContext = null,
         ?Closure $patientRepositoryFactory = null,
-        ?DeviceCredentialAuthenticatorInterface $deviceAuthenticator = null
+        ?DeviceCredentialAuthenticatorInterface $deviceAuthenticator = null,
+        ?RateLimiterInterface $rateLimiter = null,
+        ?TelemetryTimestampPolicy $timestampPolicy = null
     ) {
         $this->router = new Router();
         $this->corsPolicy = $corsPolicy ?? CorsPolicy::fromEnvironment();
@@ -65,6 +72,8 @@ final class Application
 
         $this->userSessions = new UserSessionService();
         $this->deviceAuthenticator = $deviceAuthenticator ?? new PdoDeviceCredentialAuthenticator();
+        $this->rateLimiter = $rateLimiter ?? new PdoRateLimiter();
+        $this->timestampPolicy = $timestampPolicy ?? new TelemetryTimestampPolicy();
 
         if ($alertAccessContext === null && $patientAccessContext === null) {
             // One server-resolved identity is shared by alert and patient authorization.
@@ -91,10 +100,10 @@ final class Application
         $this->router->add(
             'POST',
             '/api/v1/telemetry',
-            new TelemetryController(new TelemetryMessageValidator(), $repository, $this->deviceAuthenticator)
+            new TelemetryController(new TelemetryMessageValidator(), $repository, $this->deviceAuthenticator, $this->rateLimiter, $this->timestampPolicy)
         );
 
-        $auth = new AuthController($this->userSessions);
+        $auth = new AuthController($this->userSessions, $this->rateLimiter);
         $this->router->add('POST', '/api/v1/auth/login', [$auth, 'login']);
         $this->router->add('GET', '/api/v1/auth/me', [$auth, 'me']);
         $this->router->add('POST', '/api/v1/auth/logout', [$auth, 'logout']);

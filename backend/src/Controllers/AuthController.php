@@ -6,12 +6,13 @@ namespace SaudeConectada\Backend\Controllers;
 
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Http\Response;
+use SaudeConectada\Backend\Security\RateLimiterInterface;
 use SaudeConectada\Backend\Security\UserSessionService;
 use Throwable;
 
 final class AuthController
 {
-    public function __construct(private UserSessionService $sessions)
+    public function __construct(private UserSessionService $sessions, private RateLimiterInterface $rateLimiter)
     {
     }
 
@@ -50,6 +51,13 @@ final class AuthController
         }
 
         try {
+            if (!$this->rateLimiter->consume('auth.login_identifier', strtolower($loginIdentifier), 5, 900, 900)) {
+                return Response::json(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Muitas tentativas de autenticação. Tente novamente mais tarde.']], 429, ['Retry-After' => '900', 'Cache-Control' => 'no-store']);
+            }
+            $remoteAddress = $request->remoteAddress();
+            if ($remoteAddress !== null && !$this->rateLimiter->consume('auth.login_ip', $remoteAddress, 30, 900, 900)) {
+                return Response::json(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Muitas tentativas originadas deste endereço. Tente novamente mais tarde.']], 429, ['Retry-After' => '900', 'Cache-Control' => 'no-store']);
+            }
             $result = $this->sessions->login($loginIdentifier, $password);
             if ($result === null) {
                 return $this->error(401, 'invalid_credentials', 'Login ou senha inválidos.');
