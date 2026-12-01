@@ -16,6 +16,7 @@ export function IndicatorsPage() {
   const [result, setResult] = useState<IndicatorResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!fromDate || !toDate || fromDate > toDate) {
@@ -32,9 +33,11 @@ export function IndicatorsPage() {
         priority: priority ? priority as Priority : undefined,
       })
       setResult(response.data)
+      setLastUpdatedAt(new Date().toISOString())
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Não foi possível calcular os indicadores.')
       setResult(null)
+      setLastUpdatedAt(null)
     } finally { setLoading(false) }
   }, [fromDate, toDate, bucket, metric, priority])
 
@@ -77,6 +80,8 @@ export function IndicatorsPage() {
         <div className="flex flex-wrap items-center gap-2 text-xs text-sc-muted">
           <Badge variant="info">{result.period.bucket === 'day' ? 'Agrupamento diário' : 'Agrupamento semanal'}</Badge>
           <span>{formatDateTime(result.period.from_utc)} — {formatDateTime(result.period.to_utc)} · fim exclusivo</span>
+          <span>Origem: API PHP · /api/v1/indicators</span>
+          {lastUpdatedAt && <span>Consulta concluída no navegador em {formatDateTime(lastUpdatedAt)}</span>}
         </div>
 
         <div className="grid gap-4 xl:grid-cols-2">
@@ -85,7 +90,7 @@ export function IndicatorsPage() {
             {result.telemetry_by_period.length === 0 ? <div className="mt-3"><EmptyState title="Sem registros de telemetria no período." /></div> : <div className="mt-4 space-y-3">
               {result.telemetry_by_period.map((row, index) => <div key={row.bucket_start_utc + row.metric + index}>
                 <div className="flex flex-wrap justify-between gap-2 text-xs"><strong>{formatBucket(row.bucket_start_utc)} · {metricLabel(row.metric)}</strong><span>{formatNumber(row.records)} registros</span></div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sc-hover"><div className="h-full rounded-full bg-sc-cyan" style={{ width: (row.records / maxTelemetry * 100) + '%' }} /></div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sc-hover" role="img" aria-label={formatNumber(row.records) + ' registros de ' + metricLabel(row.metric) + ' em ' + formatBucket(row.bucket_start_utc)}><div className="h-full rounded-full bg-sc-cyan" style={{ width: (row.records / maxTelemetry * 100) + '%' }} /></div>
                 <p className="mt-1 text-xs text-sc-muted">{row.patients} pacientes · {row.devices} dispositivos distintos</p>
               </div>)}
             </div>}
@@ -97,7 +102,7 @@ export function IndicatorsPage() {
             {result.alerts_by_period.length === 0 ? <div className="mt-3"><EmptyState title="Sem alertas no período." /></div> : <div className="mt-4 space-y-3">
               {result.alerts_by_period.map((row, index) => <div key={row.bucket_start_utc + row.current_status + row.priority + index}>
                 <div className="flex flex-wrap justify-between gap-2 text-xs"><strong>{formatBucket(row.bucket_start_utc)} · {statusLabel(row.current_status)}</strong><span>{formatNumber(row.alerts)} alertas</span></div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sc-hover"><div className="h-full rounded-full bg-status-warning" style={{ width: (row.alerts / maxAlerts * 100) + '%' }} /></div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sc-hover" role="img" aria-label={formatNumber(row.alerts) + ' alertas em ' + statusLabel(row.current_status) + ' com prioridade ' + priorityLabel(row.priority)}><div className="h-full rounded-full bg-status-warning" style={{ width: (row.alerts / maxAlerts * 100) + '%' }} /></div>
                 <p className="mt-1 text-xs text-sc-muted">Prioridade: {priorityLabel(row.priority)}</p>
               </div>)}
             </div>}
