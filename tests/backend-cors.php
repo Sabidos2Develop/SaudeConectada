@@ -55,7 +55,7 @@ final class CorsTestTelemetryRepository implements IdempotentTelemetryRepository
         return ['record_id' => $this->persist($record), 'received_at' => str_replace(' ', 'T', $record['received_at_utc']) . 'Z', 'replayed' => false];
     }
 
-    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, int $limit, int $offset): array
+    public function findHistory(string $patientId, string $fromUtc, string $toUtc, ?string $metric, ?string $deviceId, int $limit, int $offset): array
     {
         return ['records' => [], 'total' => 0];
     }
