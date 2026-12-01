@@ -74,7 +74,12 @@ final class DeviceListController
         if ($this->access->authenticatedActorId() === null) {
             return $this->unauthenticated();
         }
-        if (!$this->access->canManageDevices()) {
+        $isAdministrator = $this->access->canManageDevices();
+        $patientId = $single['patient_id'] ?? null;
+        if (!$isAdministrator && (
+            $patientId === null
+            || !$this->access->canReadDevicesForPatient($patientId)
+        )) {
             return $this->forbidden();
         }
 
