@@ -187,7 +187,7 @@ O fluxo local completo — SmartBand → telemetria persistida → processamento
 - Timestamp mais de cinco minutos no futuro é recusado; a idade máxima offline é configurável e obrigatória em produção.
 - Produção exige HTTPS reconhecido pelo servidor e allowlist CORS com origens HTTPS explícitas.
 - Consulte [guia de hardening e implantação](../docs/deployment/security-hardening.md). CI local não substitui a validação de TLS no ambiente publicado.
-- Mantenha a API local/controlada até o QA e o checklist operacional de TLS no deployment real. Não use dados clínicos reais antes disso.
+- O escopo atual é exclusivamente local: `composer run serve` vincula a API a `127.0.0.1:8080`, o simulador a `127.0.0.1:5500` e o Compose vincula MariaDB a `127.0.0.1:3307`. Mantenha esses binds no loopback; não use `0.0.0.0`, encaminhamento de portas ou exposição na LAN/Internet. HTTP em loopback é adequado ao desenvolvimento local; TLS público não faz parte deste escopo. Todos os dados atuais são sintéticos.
 
 ## Cadastro de pacientes — Issue #60
 
