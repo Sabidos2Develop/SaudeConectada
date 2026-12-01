@@ -1,0 +1,54 @@
+name: Frontend QA
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-qa.yml'
+  push:
+    branches:
+      - main
+      - feat/frontend-incremento-4-api-integration
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Frontend tests and production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run unit and component tests
+        run: npm test
+      - name: Type-check and build
+        run: npm run build
+      - name: Package frontend source and production build
+        run: zip -qr ../saude-conectada-frontend.zip . -x 'node_modules/*' '.env.local' '.env.*.local'
+      - name: Upload frontend ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: saude-conectada-frontend-${{ github.sha }}
+          path: saude-conectada-frontend.zip
+          if-no-files-found: error
+          retention-days: 14

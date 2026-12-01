@@ -61,6 +61,8 @@ function simulateLayout(navWidth: number) {
 }
 
 function renderApp(path = '/') {
+  // Sem rede nos testes: uma API local ligada responderia 401 e encerraria a sessão no meio do teste.
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider adapter={adapter}>
@@ -116,7 +118,7 @@ describe('menu "Mais" do cabeçalho', () => {
     await user.click(within(nav).getByRole('button', { name: 'Mais' }))
     await user.click(within(nav).getByRole('link', { name: 'Console IoT & Simulador' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Console IoT e simulador' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Simulador SmartBand' })).toBeInTheDocument()
     const more = within(nav).getByRole('button', { name: 'Mais' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
     expect(more.className).toContain('sc-tab-active')

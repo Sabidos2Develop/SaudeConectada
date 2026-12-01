@@ -24,9 +24,11 @@ const ROLES: readonly UserRole[] = ['administrator', 'health_professional', 'vie
  * o que mostrar: o servidor ainda exige, por paciente, a concessão correspondente.
  */
 const ROLE_PERMISSIONS: Record<UserRole, readonly string[]> = {
-  administrator: ['patients.read', 'patients.manage'],
-  health_professional: ['patients.read', 'alerts.read', 'alerts.review'],
-  viewer: ['patients.read', 'alerts.read'],
+  // Registry/device administration is separate from clinical access. The Backend still requires
+  // explicit can_read grants for alerts, telemetry and reporting, including for administrators.
+  administrator: ['patients.read', 'patients.manage', 'devices.read', 'devices.manage', 'alerts.read', 'indicators.read'],
+  health_professional: ['patients.read', 'devices.read', 'alerts.read', 'alerts.review', 'indicators.read'],
+  viewer: ['patients.read', 'devices.read', 'alerts.read', 'indicators.read'],
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
