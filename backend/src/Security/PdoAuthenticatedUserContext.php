@@ -42,7 +42,7 @@ final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, 
              WHERE user_id = :user_id
                AND patient_id = :patient_id
                AND is_active = 1
-               AND (can_read = 1 OR can_manage_patient = 1)
+               AND can_read = 1
              LIMIT 1'
         );
         $statement->execute([
