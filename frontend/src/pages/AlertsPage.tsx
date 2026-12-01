@@ -48,7 +48,6 @@ export function AlertsPage() {
   const [rows, setRows] = useState<AlertRow[]>([])
   const [totalPages, setTotalPages] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [searched, setSearched] = useState(false)
   const [error, setError] = useState('')
   const [detail, setDetail] = useState<AlertDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -63,7 +62,7 @@ export function AlertsPage() {
   const load = useCallback(async (requestedPage = page) => {
     if (!patientId.trim()) { setError('Informe o identificador do paciente para consultar alertas.'); return }
     if (!fromDate || !toDate || fromDate > toDate) { setError('Informe um intervalo de datas válido.'); return }
-    setLoading(true); setError(''); setNotice(''); setSearched(true)
+    setLoading(true); setError(''); setNotice('')
     try {
       const result = await listAlerts({
         patient_id: patientId,
