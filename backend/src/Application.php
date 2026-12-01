@@ -60,7 +60,12 @@ final class Application
         ?Closure $patientRepositoryFactory = null,
         ?DeviceCredentialAuthenticatorInterface $deviceAuthenticator = null,
         ?RateLimiterInterface $rateLimiter = null,
-        ?TelemetryTimestampPolicy $timestampPolicy = null
+        ?TelemetryTimestampPolicy $timestampPolicy = null,
+        ?DeviceManagementAccessContextInterface $deviceManagementAccessContext = null,
+        ?ReportingAccessContextInterface $reportingAccessContext = null,
+        ?Closure $deviceRepositoryFactory = null,
+        ?Closure $dashboardRepositoryFactory = null,
+        ?Closure $indicatorsRepositoryFactory = null
     ) {
         $this->router = new Router();
         $this->corsPolicy = $corsPolicy ?? CorsPolicy::fromEnvironment();
@@ -91,6 +96,19 @@ final class Application
         $patientFactory = $patientRepositoryFactory ?? static fn (): PatientRepositoryInterface =>
             new PdoPatientRepository(static fn (): PDO => PdoConnectionFactory::fromEnvironment());
 
+        $deviceAccess = $deviceManagementAccessContext
+            ?? $this->userContext
+            ?? new AnonymousDeviceManagementAccessContext();
+        $reportingAccess = $reportingAccessContext
+            ?? $this->userContext
+            ?? new AnonymousReportingAccessContext();
+        $deviceFactory = $deviceRepositoryFactory ?? static fn (): DeviceRepositoryInterface =>
+            new PdoDeviceRepository(static fn (): PDO => PdoConnectionFactory::fromEnvironment());
+        $dashboardFactory = $dashboardRepositoryFactory ?? static fn (): DashboardRepositoryInterface =>
+            new PdoDashboardRepository(static fn (): PDO => PdoConnectionFactory::fromEnvironment());
+        $indicatorsFactory = $indicatorsRepositoryFactory ?? static fn (): IndicatorsRepositoryInterface =>
+            new PdoIndicatorsRepository(static fn (): PDO => PdoConnectionFactory::fromEnvironment());
+
         $this->router->add('GET', '/health', new HealthController());
         $this->router->add(
             'GET',
@@ -116,6 +134,15 @@ final class Application
         $this->router->add('GET', '/api/v1/patients/detail', new PatientDetailController($patientFactory, $patientAccess));
         $this->router->add('POST', '/api/v1/patients', new PatientCreateController($patientFactory, $patientAccess));
         $this->router->add('PUT', '/api/v1/patients', new PatientUpdateController($patientFactory, $patientAccess));
+
+        $this->router->add('GET', '/api/v1/devices', new DeviceListController($deviceFactory, $deviceAccess));
+        $this->router->add('GET', '/api/v1/devices/detail', new DeviceDetailController($deviceFactory, $deviceAccess));
+        $this->router->add('PUT', '/api/v1/devices', new DeviceUpdateController($deviceFactory, $deviceAccess));
+        $this->router->add('POST', '/api/v1/devices/assignments', new DeviceAssignController($deviceFactory, $deviceAccess));
+        $this->router->add('POST', '/api/v1/devices/assignments/end', new DeviceAssignmentEndController($deviceFactory, $deviceAccess));
+
+        $this->router->add('GET', '/api/v1/dashboard/summary', new DashboardSummaryController($dashboardFactory, $reportingAccess));
+        $this->router->add('GET', '/api/v1/indicators', new IndicatorsController($indicatorsFactory, $reportingAccess));
     }
 
     private function isProduction(): bool
