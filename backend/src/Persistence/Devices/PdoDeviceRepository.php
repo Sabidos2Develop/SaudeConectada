@@ -256,7 +256,6 @@ final class PdoDeviceRepository implements DeviceRepositoryInterface
 
             $this->audit($pdo, $actorId, 'device.assignment_created', $deviceId, [
                 'assignment_id' => $assignmentId,
-                'patient_id' => $patientId,
                 'replaced_assignments' => count($conflicts),
             ]);
             $pdo->commit();
@@ -316,7 +315,6 @@ final class PdoDeviceRepository implements DeviceRepositoryInterface
             $update->execute(['assignment_id' => (string) $row['assignment_id']]);
             $this->audit($pdo, $actorId, 'device.assignment_ended', $deviceId, [
                 'assignment_id' => (string) $row['assignment_id'],
-                'patient_id' => (string) $row['patient_id'],
             ]);
             $pdo->commit();
 
