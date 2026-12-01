@@ -73,10 +73,14 @@ final class AuthController
     public function me(Request $request): Response
     {
         $principal = $this->sessions->currentPrincipal();
-        $csrfToken = $this->sessions->currentCsrfToken();
-
-        if ($principal === null || $csrfToken === null) {
+        if ($principal === null) {
             return $this->error(401, 'authentication_required', 'Autenticação obrigatória.');
+        }
+
+        try {
+            $csrfToken = $this->sessions->currentCsrfToken();
+        } catch (Throwable) {
+            return $this->error(503, 'authentication_unavailable', 'O serviço de autenticação está temporariamente indisponível.');
         }
 
         return Response::json([
