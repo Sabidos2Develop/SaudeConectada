@@ -327,9 +327,11 @@ final class UserSessionService
             }
         }
 
-        return $environment === false
-            || $environment === null
-            || in_array(strtolower(trim((string) $environment)), ['development', 'test'], true);
+        // Fail closed: only explicit development/test environments may
+        // issue a non-Secure cookie. Missing/unknown configuration is production.
+        return $environment !== false
+            && $environment !== null
+            && in_array(strtolower(trim((string) $environment)), ['development', 'test'], true);
     }
 
     private function connection(): PDO
