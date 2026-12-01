@@ -160,7 +160,8 @@ describe('Issue #68 — módulo de pacientes', () => {
     await actor.type(screen.getByLabelText('Nome de exibição'), 'Paciente Duplicado')
     await actor.click(screen.getByRole('button', { name: 'Cadastrar', exact: true }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('O identificador já está cadastrado.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível concluir a solicitação.')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('O identificador já está cadastrado.')
   })
 
   it('não oferece cadastro/edição a um usuário sem permissão de gerenciamento', async () => {
@@ -272,7 +273,7 @@ describe('Issue #69 — inventário e associação de SmartBands', () => {
     expect(screen.getByText('Última autenticação do dispositivo')).toBeInTheDocument()
     await actor.click(screen.getByRole('button', { name: 'Associar SmartBand' }))
     await actor.type(screen.getByLabelText('Identificador do dispositivo'), 'smartband-synth-02')
-    await actor.type(screen.getByRole('textbox', { name: /Identificador do paciente/ }), patient.patient_id)
+    await actor.type(screen.getAllByRole('textbox', { name: /Identificador do paciente/ })[1], patient.patient_id)
     await actor.click(screen.getByLabelText(/Reassociar encerrando vínculos ativos conflitantes/))
     await actor.click(screen.getByRole('button', { name: 'Criar associação' }))
 
