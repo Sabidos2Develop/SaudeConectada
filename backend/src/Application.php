@@ -115,6 +115,22 @@ final class Application
                     $this->userSessions->bindRequest($incomingRequest);
                 }
 
+                // Any browser mutation authenticated by a session cookie must
+                // carry the session-bound CSRF token. Login is the only exception.
+                if (
+                    in_array($incomingRequest->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+                    && $incomingRequest->path() !== '/api/v1/auth/login'
+                    && $this->userSessions->currentPrincipal() !== null
+                    && !$this->userSessions->csrfIsValid($incomingRequest)
+                ) {
+                    return Response::json([
+                        'error' => [
+                            'code' => 'csrf_validation_failed',
+                            'message' => 'A validação CSRF falhou.',
+                        ],
+                    ], 403, ['Cache-Control' => 'no-store']);
+                }
+
                 return $this->router->dispatch($incomingRequest);
             }
         );
