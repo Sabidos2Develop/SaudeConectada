@@ -120,6 +120,21 @@ final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, 
         return $this->principal !== null && $this->principal['role'] === 'administrator';
     }
 
+    public function canReadDevicesForPatient(string $patientId): bool
+    {
+        if ($this->principal === null || $patientId === '') {
+            return false;
+        }
+
+        // Administrators manage the registry; other roles see a device only
+        // through an active, explicit can_read grant for its current patient.
+        if ($this->principal['role'] === 'administrator') {
+            return true;
+        }
+
+        return $this->canAccessPatient($patientId);
+    }
+
     public function canManageDevices(): bool
     {
         return $this->principal !== null && $this->principal['role'] === 'administrator';
