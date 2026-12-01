@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useSearchParams } from 'react-router'
 import { assignDevice, endDeviceAssignment, listDevices, updateDevice, type Device } from '../api/incremento4'
 import { EmptyState, ErrorState, LoadingState, formatDateTime } from '../components/ApiStates'
