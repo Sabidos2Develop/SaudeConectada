@@ -7,11 +7,11 @@ const variants: Record<ButtonVariant, string> = {
   primary: 'border border-transparent bg-sc-emerald text-sc-canvas hover:bg-emerald-400',
   secondary: 'border border-sc-border bg-sc-elevated text-sc-primary hover:bg-sc-hover',
   ghost: 'border border-transparent bg-transparent text-sc-secondary hover:bg-sc-hover hover:text-sc-primary',
-  danger: 'border border-rose-400/20 bg-rose-400/10 text-status-danger hover:bg-rose-400/15',
+  danger: 'border border-status-danger/35 bg-status-danger/12 text-status-danger hover:bg-status-danger/20',
 }
 const sizes: Record<ButtonSize, string> = {
-  sm: 'min-h-8 gap-1.5 rounded-lg px-3 text-xs',
-  md: 'min-h-10 gap-2 rounded-xl px-4 text-sm',
+  sm: 'min-h-8 gap-1.5 rounded-lg px-3 text-sm',
+  md: 'min-h-10 gap-2 rounded-xl px-4 text-base',
   icon: 'size-10 rounded-xl p-0',
 }
 

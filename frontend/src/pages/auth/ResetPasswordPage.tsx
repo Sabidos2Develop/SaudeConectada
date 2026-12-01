@@ -58,7 +58,7 @@ export function ResetPasswordPage() {
 
         <AuthField id="password" name="password" type="password" label="Nova senha" placeholder="••••••••••••" autoComplete="new-password" aria-describedby="password-rule" required />
         <AuthField id="confirmation" name="confirmation" type="password" label="Confirmar nova senha" placeholder="••••••••••••" autoComplete="new-password" required />
-        <p id="password-rule" className="text-xs text-sc-muted">
+        <p id="password-rule" className="text-sm text-sc-muted">
           {PASSWORD_RULE}
         </p>
 

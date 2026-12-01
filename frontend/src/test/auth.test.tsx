@@ -47,7 +47,7 @@ describe('acesso anônimo', () => {
   it('redireciona a rota privada para a tela de entrada', async () => {
     renderApp(fakeAdapter())
     expect(await screen.findByRole('heading', { name: 'Bem-vindo(a)' })).toBeInTheDocument()
-    expect(screen.queryByText('Visão geral da unidade')).not.toBeInTheDocument()
+    expect(screen.queryByText('Acompanhamento preventivo')).not.toBeInTheDocument()
   })
 
   it('não permite entrar enquanto o mecanismo oficial não está configurado', async () => {
@@ -64,7 +64,7 @@ describe('login e logout', () => {
     renderApp(fakeAdapter({ signOut }))
 
     await fillLogin(user)
-    expect(await screen.findByText('Visão geral da unidade')).toBeInTheDocument()
+    expect(await screen.findByText('Acompanhamento preventivo')).toBeInTheDocument()
     expect(screen.getByText('Profissional Sintético')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Sair' }))
@@ -74,7 +74,7 @@ describe('login e logout', () => {
 
   it('restaura uma sessão vigente sem pedir login', async () => {
     renderApp(fakeAdapter({ restoreSession: async () => session }))
-    expect(await screen.findByText('Visão geral da unidade')).toBeInTheDocument()
+    expect(await screen.findByText('Acompanhamento preventivo')).toBeInTheDocument()
   })
 
   it('mostra mensagem genérica quando as credenciais são recusadas', async () => {
@@ -89,7 +89,7 @@ describe('login e logout', () => {
 
     await fillLogin(user)
     expect(await screen.findByRole('alert')).toHaveTextContent('E-mail ou senha inválidos.')
-    expect(screen.queryByText('Visão geral da unidade')).not.toBeInTheDocument()
+    expect(screen.queryByText('Acompanhamento preventivo')).not.toBeInTheDocument()
   })
 
   it('não revela detalhes internos de uma falha inesperada', async () => {
@@ -114,7 +114,7 @@ describe('login e logout', () => {
     renderApp(fakeAdapter())
 
     await fillLogin(user)
-    await screen.findByText('Visão geral da unidade')
+    await screen.findByText('Acompanhamento preventivo')
 
     expect(setItem).not.toHaveBeenCalled()
     expect(document.cookie).toBe('')
@@ -132,7 +132,7 @@ describe('login e logout', () => {
     )
 
     await fillLogin(user)
-    expect(await screen.findByText('Visão geral da unidade')).toBeInTheDocument()
+    expect(await screen.findByText('Acompanhamento preventivo')).toBeInTheDocument()
   })
 })
 
@@ -142,12 +142,12 @@ describe('sessão expirada', () => {
       new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'detalhe interno' } }), { status: 401 }),
     )
     renderApp(fakeAdapter({ restoreSession: async () => session }))
-    await screen.findByText('Visão geral da unidade')
+    await screen.findByText('Acompanhamento preventivo')
 
     await expect(apiFetch('/api/v1/alerts')).rejects.toMatchObject({ status: 401, code: 'unauthenticated' })
 
     expect(await screen.findByText('Sua sessão expirou. Entre novamente para continuar.')).toBeInTheDocument()
-    expect(screen.queryByText('Visão geral da unidade')).not.toBeInTheDocument()
+    expect(screen.queryByText('Acompanhamento preventivo')).not.toBeInTheDocument()
   })
 })
 
@@ -211,13 +211,13 @@ describe('usuário sem permissão', () => {
   it('um 403 da API não encerra a sessão', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 403 }))
     renderApp(fakeAdapter({ restoreSession: async () => session }))
-    await screen.findByText('Visão geral da unidade')
+    await screen.findByText('Acompanhamento preventivo')
 
     await expect(apiFetch('/api/v1/alerts/review', { method: 'POST', body: '{}' })).rejects.toMatchObject({
       status: 403,
       message: 'Você não tem permissão para esta ação.',
     })
-    expect(screen.getByText('Visão geral da unidade')).toBeInTheDocument()
+    expect(screen.getByText('Acompanhamento preventivo')).toBeInTheDocument()
   })
 })
 

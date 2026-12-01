@@ -11,7 +11,7 @@ export function RequireAuth({ permission }: { permission?: string }) {
 
   if (state.status === 'loading') {
     return (
-      <div role="status" className="grid min-h-screen place-items-center bg-sc-canvas text-sm text-sc-secondary">
+      <div role="status" className="grid min-h-screen place-items-center bg-sc-canvas text-base text-sc-secondary">
         Verificando sessão…
       </div>
     )

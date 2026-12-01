@@ -52,7 +52,7 @@ export function LoginPage() {
           Esqueci minha senha
         </Link>
 
-        <label className="flex items-center gap-2.5 text-xs text-sc-secondary">
+        <label className="flex items-center gap-2.5 text-sm text-sc-secondary">
           <input type="checkbox" name="commitment" required className="size-[18px] shrink-0 rounded accent-sc-emerald" />
           Li e aceito o compromisso de uso responsável dos dados.
         </label>

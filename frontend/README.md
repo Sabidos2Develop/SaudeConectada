@@ -36,7 +36,7 @@ O mecanismo oficial de autenticação é definido na Issue #25 e **ainda não ex
 | Modo | Quando | Comportamento |
 |---|---|---|
 | Não configurado | Padrão, inclusive no build de produção | Ninguém entra; a tela informa que a autenticação oficial ainda não está disponível |
-| Demonstrativo | Somente em `npm run dev`, com `VITE_AUTH_MODE=demo` no `.env.local` | Entra sem verificar credenciais, para navegar pela interface com dados fictícios |
+| Demonstrativo | Somente em `npm run dev`, com `VITE_AUTH_MODE=demo` no `.env.local` | A aplicação já abre com uma sessão demonstrativa, sem pedir login; "Sair" mostra a tela de entrada, que aceita qualquer credencial |
 
 O modo demonstrativo **não é autenticação**, não dá acesso a nenhuma API protegida e não é incluído no build de produção. Ele não usa nem substitui a fixture `tests/fixtures/authorized-demo-api.php`.
 

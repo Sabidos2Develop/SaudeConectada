@@ -5,8 +5,8 @@ export function ForbiddenPage() {
     <main className="grid min-h-screen place-items-center bg-sc-canvas px-4 text-center text-sc-primary">
       <div>
         <h1 className="text-2xl font-semibold">Acesso não permitido</h1>
-        <p className="mt-2 text-sm text-sc-secondary">Seu perfil não tem permissão para acessar esta área.</p>
-        <Link to="/" className="mt-5 inline-block text-sm font-medium text-sc-emerald hover:underline">
+        <p className="mt-2 text-base text-sc-secondary">Seu perfil não tem permissão para acessar esta área.</p>
+        <Link to="/" className="mt-5 inline-block text-base font-medium text-sc-emerald hover:underline">
           Voltar para a visão geral
         </Link>
       </div>

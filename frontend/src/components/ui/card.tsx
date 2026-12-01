@@ -11,11 +11,11 @@ export function CardHeader({ className = '', ...props }: Props) {
 }
 
 export function CardTitle({ className = '', ...props }: Props) {
-  return <h2 className={`text-sm font-semibold text-sc-primary sm:text-base ${className}`} {...props} />
+  return <h2 className={`text-base font-semibold text-sc-primary sm:text-base ${className}`} {...props} />
 }
 
 export function CardDescription({ className = '', ...props }: Props) {
-  return <p className={`mt-1 text-xs leading-relaxed text-sc-muted ${className}`} {...props} />
+  return <p className={`mt-1 text-sm text-sc-muted ${className}`} {...props} />
 }
 
 export function CardContent({ className = '', ...props }: Props) {
