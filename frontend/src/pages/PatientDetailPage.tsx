@@ -38,7 +38,7 @@ export function PatientDetailPage() {
   return (
     <>
       <PageHeader title="Perfil do paciente" description="Dados cadastrais mínimos retornados pela API e atalhos para as informações operacionais relacionadas.">
-        <Button asChild variant="secondary"><Link to="/pacientes">Voltar aos pacientes</Link></Button>
+        <Link to="/pacientes" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-sc-border bg-sc-elevated px-4 text-base font-medium text-sc-primary transition-colors hover:bg-sc-hover">Voltar aos pacientes</Link>
       </PageHeader>
 
       {loading && <LoadingState label="Consultando cadastro do paciente…" />}
