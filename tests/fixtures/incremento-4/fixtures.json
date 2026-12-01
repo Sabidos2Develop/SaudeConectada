@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.0",
+  "fixture_set": "saude-conectada-incremento-4-qa",
+  "classification": "SINTETICO_NAO_CLINICO",
+  "purpose": "Exercitar contratos, filtros, autorização, paginação e estados de interface. Não representa pessoas, credenciais nem parâmetros clínicos.",
+  "created_for_issue": 72,
+  "users": [
+    {
+      "user_id": "qa-user-admin-001",
+      "login_identifier": "qa-admin-001@example.invalid",
+      "display_name": "Administrador QA Sintético",
+      "role": "administrator",
+      "patient_grants": ["qa-patient-001", "qa-patient-002"],
+      "note": "Identidade ilustrativa para preparar cenários. Não é uma conta provisionada e não contém senha, cookie ou token."
+    },
+    {
+      "user_id": "qa-user-professional-001",
+      "login_identifier": "qa-professional-001@example.invalid",
+      "display_name": "Profissional QA Sintético",
+      "role": "health_professional",
+      "patient_grants": ["qa-patient-001"],
+      "note": "Identidade ilustrativa; os papéis/concessões efetivos devem ser criados no banco descartável pelo fluxo de teste."
+    },
+    {
+      "user_id": "qa-user-viewer-001",
+      "login_identifier": "qa-viewer-001@example.invalid",
+      "display_name": "Visualizador QA Sintético",
+      "role": "viewer",
+      "patient_grants": ["qa-patient-001"],
+      "note": "Identidade ilustrativa para cenários de tentativa de escrita/revisão proibida."
+    }
+  ],
+  "patients": [
+    {
+      "patient_id": "qa-patient-001",
+      "display_name": "Paciente Sintético Alfa",
+      "status": "active"
+    },
+    {
+      "patient_id": "qa-patient-002",
+      "display_name": "Paciente Sintético Beta",
+      "status": "inactive"
+    },
+    {
+      "patient_id": "qa-patient-no-profile",
+      "display_name": null,
+      "status": null,
+      "note": "Identificador sem perfil cadastral; reservar para verificar compatibilidade histórica, sem criar perfil automaticamente."
+    }
+  ],
+  "devices": [
+    {
+      "device_id": "qa-smartband-001",
+      "note": "Identificador fictício usado apenas nos payloads de telemetria. Não define contrato de cadastro ou associação da Issue #61."
+    },
+    {
+      "device_id": "qa-smartband-002",
+      "note": "Identificador fictício usado apenas nos payloads de telemetria."
+    }
+  ],
+  "telemetry": [
+    {
+      "case_id": "QA-TEL-01",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-001",
+      "patient_id": "qa-patient-001",
+      "metric": "spo2",
+      "value": 98,
+      "unit": "%",
+      "timestamp": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "case_id": "QA-TEL-02",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-001",
+      "patient_id": "qa-patient-001",
+      "metric": "heart_rate",
+      "value": 75,
+      "unit": "bpm",
+      "timestamp": "2026-11-30T10:01:00.000Z"
+    },
+    {
+      "case_id": "QA-TEL-03",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-001",
+      "patient_id": "qa-patient-001",
+      "metric": "temperature",
+      "value": 36.5,
+      "unit": "°C",
+      "timestamp": "2026-11-30T10:02:00.000Z"
+    },
+    {
+      "case_id": "QA-TEL-04",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-001",
+      "patient_id": "qa-patient-001",
+      "metric": "blood_pressure",
+      "value": {
+        "systolic": 120,
+        "diastolic": 80
+      },
+      "unit": "mmHg",
+      "timestamp": "2026-11-30T10:03:00.000Z"
+    },
+    {
+      "case_id": "QA-TEL-05",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-001",
+      "patient_id": "qa-patient-001",
+      "metric": "fall_sensor",
+      "value": true,
+      "timestamp": "2026-11-30T10:04:00.000Z"
+    },
+    {
+      "case_id": "QA-TEL-06",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-001",
+      "patient_id": "qa-patient-001",
+      "metric": "panic_button",
+      "value": false,
+      "timestamp": "2026-11-30T10:05:00.000Z"
+    },
+    {
+      "case_id": "QA-TEL-07",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-002",
+      "patient_id": "qa-patient-002",
+      "metric": "fall_sensor",
+      "value": false,
+      "timestamp": "2026-11-30T10:06:00.000Z"
+    },
+    {
+      "case_id": "QA-TEL-08",
+      "schema_version": "1.0",
+      "device_id": "qa-smartband-002",
+      "patient_id": "qa-patient-no-profile",
+      "metric": "panic_button",
+      "value": true,
+      "timestamp": "2026-11-30T10:07:00.000Z"
+    }
+  ],
+  "alerts": [
+    {
+      "case_id": "QA-ALT-01",
+      "alert_id": "qa-alert-001",
+      "patient_id": "qa-patient-001",
+      "device_id": "qa-smartband-001",
+      "priority": "review",
+      "status": "awaiting_human_review",
+      "note": "Registro ilustrativo para validar apresentação e fluxo SC-ALERTS; não é diagnóstico nem regra clínica."
+    }
+  ],
+  "temporal_cases": {
+    "from_inclusive": "2026-11-30T10:00:00.000Z",
+    "inside_interval": "2026-11-30T10:03:00.000Z",
+    "to_exclusive": "2026-11-30T11:00:00.000Z",
+    "note": "Criar registros sintéticos nas bordas em banco descartável; os valores servem apenas para testar intervalo [from, to)."
+  },
+  "security_notes": [
+    "Não há senhas, hashes de senha, tokens de sessão, chaves CSRF ou credenciais de dispositivo neste arquivo.",
+    "As identidades e concessões são fixtures declarativas; provisionar usuários de teste pelo mecanismo próprio em ambiente isolado.",
+    "Não usar fixtures de autorização demo como autenticação do produto.",
+    "Não executar testes com dados reais ou ambiente publicado."
+  ]
+}
