@@ -203,6 +203,33 @@ try {
         ['Cookie' => $professionalLogin['cookie']]
     ));
     authDbExpect($professionalList->statusCode() === 200, 'Profissional com concessão de leitura pode consultar alertas do paciente autorizado.');
+
+    $professionalCrossPatient = $app->handle(new Request(
+        'GET',
+        '/api/v1/alerts?patient_id=qa-other-patient&from=2026-11-01T00%3A00%3A00Z&to=2026-12-02T00%3A00%3A00Z',
+        '',
+        ['Cookie' => $professionalLogin['cookie']]
+    ));
+    authDbExpect($professionalCrossPatient->statusCode() === 403, 'Profissional não pode consultar paciente sem concessão.');
+
+    $professionalReview = $app->handle(new Request(
+        'POST',
+        '/api/v1/alerts/review',
+        json_encode([
+            'alert_id' => $fixtureAlertId,
+            'target_status' => 'acknowledged',
+            'justification' => 'Revisão realizada pelo profissional autenticado em teste sintético.',
+        ], JSON_THROW_ON_ERROR),
+        [
+            'Cookie' => $professionalLogin['cookie'],
+            'Content-Type' => 'application/json',
+            'X-CSRF-Token' => $professionalLogin['body']['data']['csrf_token'],
+        ]
+    ));
+    authDbExpect($professionalReview->statusCode() === 200, 'Profissional com permissão e CSRF válidos pode revisar alerta.');
+    $historyActor = $pdo->prepare('SELECT actor_id FROM alert_history WHERE alert_id = :id ORDER BY id DESC LIMIT 1');
+    $historyActor->execute(['id' => $fixtureAlertId]);
+    authDbExpect($historyActor->fetchColumn() === 'qa-auth-professional', 'A revisão deve registrar o usuário derivado da sessão, não um ator enviado pelo cliente.');
     $tests++;
 
     $viewerLogin = authLogin($app, 'qa-viewer@example.test', $password);
