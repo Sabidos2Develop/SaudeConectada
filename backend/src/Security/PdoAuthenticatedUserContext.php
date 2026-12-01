@@ -95,7 +95,7 @@ final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, 
                  FROM user_patient_access
                  WHERE user_id = :user_id
                    AND is_active = 1
-                   AND (can_read = 1 OR can_manage_patient = 1)
+                   AND can_read = 1
                  ORDER BY patient_id'
             );
             $statement->execute(['user_id' => $this->principal['user_id']]);
@@ -114,29 +114,10 @@ final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, 
 
     public function canUpdatePatient(string $patientId): bool
     {
-        if ($this->principal === null) {
-            return false;
-        }
-
-        if ($this->principal['role'] === 'administrator') {
-            return true;
-        }
-
-        $statement = $this->connection()->prepare(
-            'SELECT 1
-             FROM user_patient_access
-             WHERE user_id = :user_id
-               AND patient_id = :patient_id
-               AND is_active = 1
-               AND can_manage_patient = 1
-             LIMIT 1'
-        );
-        $statement->execute([
-            'user_id' => $this->principal['user_id'],
-            'patient_id' => $patientId,
-        ]);
-
-        return $statement->fetchColumn() !== false;
+        // DEC-004 reserves minimal patient-registry administration to the
+        // administrator role. Patient grants do not elevate a viewer or
+        // professional into a write-capable role.
+        return $this->principal !== null && $this->principal['role'] === 'administrator';
     }
 
     private function connection(): PDO
