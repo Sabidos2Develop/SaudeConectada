@@ -42,8 +42,12 @@ function authLogin(Application $app, string $login, string $password): array
 $pdo = PdoConnectionFactory::fromEnvironment();
 $testUserIds = ['qa-auth-admin', 'qa-auth-professional', 'qa-auth-viewer', 'qa-auth-inactive'];
 $tests = 0;
+$fixtureAlertId = null;
 
 try {
+    if ($fixtureAlertId !== null) {
+        $pdo->prepare('DELETE FROM alerts WHERE id = :id')->execute(['id' => $fixtureAlertId]);
+    }
     $placeholders = implode(',', array_fill(0, count($testUserIds), '?'));
     $cleanupGrants = $pdo->prepare("DELETE FROM user_patient_access WHERE user_id IN ({$placeholders}) OR granted_by_user_id IN ({$placeholders})");
     $cleanupGrants->execute(array_merge($testUserIds, $testUserIds));
@@ -108,6 +112,30 @@ try {
         'can_review' => 0,
         'grantor' => 'qa-auth-admin',
     ]);
+
+    $insertAlert = $pdo->prepare(
+        'INSERT INTO alerts (
+            schema_version, source, patient_id, device_id, category, priority, status,
+            summary, rule_id, rule_version, rule_sha256, engine_version,
+            rule_snapshot_json, condition_json, window_from_utc, window_to_utc,
+            first_observed_at_utc, last_observed_at_utc, matched_occurrences,
+            created_at_utc, updated_at_utc
+         ) VALUES (
+            \'1.0\', \'deterministic_rule_engine\', :patient_id, \'qa-auth-device\',
+            \'measurement_condition\', \'review\', \'awaiting_human_review\',
+            \'Synthetic authentication QA alert\', \'qa-auth-rule\', \'1.0.0\', :sha,
+            \'qa-auth-engine-1\', :snapshot, :condition,
+            UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6),
+            1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+         )'
+    );
+    $insertAlert->execute([
+        'patient_id' => 'qa-auth-patient',
+        'sha' => str_repeat('a', 64),
+        'snapshot' => json_encode(['rule_id' => 'qa-auth-rule'], JSON_THROW_ON_ERROR),
+        'condition' => json_encode(['synthetic' => true], JSON_THROW_ON_ERROR),
+    ]);
+    $fixtureAlertId = (string) $pdo->lastInsertId();
 
     $app = new Application();
 
@@ -183,7 +211,7 @@ try {
         'POST',
         '/api/v1/alerts/review',
         json_encode([
-            'alert_id' => '999999999',
+            'alert_id' => $fixtureAlertId,
             'target_status' => 'acknowledged',
             'justification' => 'Tentativa de revisão em teste negativo.',
         ], JSON_THROW_ON_ERROR),
