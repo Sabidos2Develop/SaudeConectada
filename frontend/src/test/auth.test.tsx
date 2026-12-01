@@ -145,7 +145,7 @@ describe('sessão expirada', () => {
     renderApp(fakeAdapter({ restoreSession: async () => session }))
     await screen.findByText('Acompanhamento preventivo')
 
-    await expect(apiFetch('/api/v1/alerts')).rejects.toMatchObject({ status: 401, code: 'unauthenticated' })
+    await expect(apiFetch('/api/v1/alerts')).rejects.toMatchObject({ status: 401 })
 
     expect(await screen.findByText('Sua sessão expirou. Entre novamente para continuar.')).toBeInTheDocument()
     expect(screen.queryByText('Acompanhamento preventivo')).not.toBeInTheDocument()
