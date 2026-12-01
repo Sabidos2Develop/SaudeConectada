@@ -42,6 +42,7 @@ $request = new Request(
         'Content-Type' => 'application/json',
         'Accept' => 'application/json',
         'Authorization' => 'Bearer ' . $deviceToken,
+        'Idempotency-Key' => 'qa-http-pdo-' . $suffix,
     ]
 );
 
@@ -93,6 +94,37 @@ try {
     );
 
     $recordId = $body['record_id'];
+
+    expectHttpPdoIntegration(($body['replayed'] ?? true) === false, 'Primeiro envio não pode ser replay.');
+    $retryResponse = $application->handle($request);
+    $retryBody = json_decode($retryResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHttpPdoIntegration($retryResponse->statusCode() === 200, 'Retry do mesmo evento deve retornar HTTP 200.');
+    expectHttpPdoIntegration(($retryBody['replayed'] ?? false) === true, 'Retry deve indicar replayed=true.');
+    expectHttpPdoIntegration(($retryBody['record_id'] ?? null) === $recordId, 'Retry deve devolver o record_id original.');
+    expectHttpPdoIntegration(($retryBody['received_at'] ?? null) === ($body['received_at'] ?? null), 'Retry deve devolver received_at original.');
+
+    $changedPayload = $payload;
+    $changedPayload['value'] = 96.5;
+    $conflictRequest = new Request(
+        'POST',
+        '/api/v1/telemetry',
+        json_encode($changedPayload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+        [
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json',
+            'Authorization' => 'Bearer ' . $deviceToken,
+            'Idempotency-Key' => 'qa-http-pdo-' . $suffix,
+        ]
+    );
+    $conflictResponse = $application->handle($conflictRequest);
+    $conflictBody = json_decode($conflictResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHttpPdoIntegration($conflictResponse->statusCode() === 409, 'Mesma chave com payload diferente deve retornar HTTP 409.');
+    expectHttpPdoIntegration(($conflictBody['error']['code'] ?? null) === 'idempotency_key_conflict', 'Conflito deve usar código estável.');
+
+    $count = $pdo->prepare('SELECT COUNT(*) FROM telemetry_records WHERE device_id = :device_id');
+    $count->execute(['device_id' => $deviceId]);
+    expectHttpPdoIntegration((int) $count->fetchColumn() === 1, 'Retries não podem criar medições duplicadas.');
+
     $query = $pdo->prepare(
         'SELECT id, schema_version, device_id, patient_id, metric,
                 value_json, unit, measured_at_utc, received_at_utc
@@ -124,6 +156,7 @@ try {
 
     echo "OK: HTTP 201 -> Application -> PDO -> MariaDB; record_id {$recordId} localizado e conferido.\n";
 } finally {
+    $pdo->prepare('DELETE FROM telemetry_idempotency_keys WHERE device_id = :device_id')->execute(['device_id' => $deviceId]);
     if (is_string($recordId)) {
         $delete = $pdo->prepare('DELETE FROM telemetry_records WHERE id = :id');
         $delete->execute(['id' => $recordId]);

@@ -31,6 +31,7 @@ const MAX_IDENTIFIER_LENGTH=128;
 const metrics=['spo2','heart_rate','temperature','blood_pressure','fall_sensor','panic_button'];
 const defaults={spo2:'98',heart_rate:'85',temperature:'36.5',blood_pressure:'120/80',fall_sensor:'false',panic_button:'false'};
 let timer=null,index=0,running=false;
+let pendingDelivery=null; // keeps one uncertain send and its key only in page memory.
 const $=id=>document.getElementById(id);
 function validateIdentifier(field,value){
  if(typeof value!=='string')throw Error(field+' deve ser uma string.');
@@ -66,12 +67,39 @@ function buildPayload(){
  return p;
 }
 function render(){try{$('payload').textContent=JSON.stringify(buildPayload(),null,2)}catch(e){$('payload').textContent='Payload inválido: '+e.message}}
-async function send(){let p;try{p=buildPayload()}catch(e){log(e.message,'error');render();return}
+function newIdempotencyKey(){
+ const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);
+ return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function send(){
  const url=$('endpoint').value.trim();if(!url){log('Informe o endpoint da API.','error');return}
  const deviceToken=$('deviceToken').value.trim();if(!/^[a-f0-9]{64}$/.test(deviceToken)){log('Informe uma credencial de desenvolvimento válida (64 caracteres hexadecimais).','error');return}
- $('payload').textContent=JSON.stringify(p,null,2);log('POST '+url+' — '+p.metric);
- try{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','Authorization':'Bearer '+deviceToken},body:JSON.stringify(p)});const body=await res.text();if(!res.ok){log('API respondeu HTTP '+res.status+': '+body,'error');return}log('Resposta HTTP '+res.status+': '+(body||'sem corpo de resposta'),'success')}
- catch(e){log('Falha de rede/CORS: '+e.message+'. Verifique API, URL e CORS.','error')}
+ try{
+  if(pendingDelivery===null){pendingDelivery={key:newIdempotencyKey(),body:JSON.stringify(buildPayload())}}
+ }catch(e){log(e.message,'error');render();return}
+ const payload=JSON.parse(pendingDelivery.body);
+ $('payload').textContent=JSON.stringify(payload,null,2);
+ log('POST '+url+' — '+payload.metric+' (chave de retry preservada)');
+ try{
+  const res=await fetch(url,{method:'POST',headers:{
+   'Content-Type':'application/json','Accept':'application/json',
+   'Authorization':'Bearer '+deviceToken,'Idempotency-Key':pendingDelivery.key
+  },body:pendingDelivery.body});
+  const body=await res.text();
+  if(res.ok){
+   log('Resposta HTTP '+res.status+': '+(body||'sem corpo de resposta'),'success');
+   pendingDelivery=null;
+   return;
+  }
+  if(res.status===429||res.status>=500||res.status===401||res.status===403){
+   log('API respondeu HTTP '+res.status+'; payload e chave foram preservados para nova tentativa: '+body,'error');
+   return;
+  }
+  log('API respondeu HTTP '+res.status+'; evento pendente descartado: '+body,'error');
+  pendingDelivery=null;
+ }catch(e){
+  log('Falha de rede/CORS: '+e.message+'. Payload e Idempotency-Key continuam em memória para retry.','error');
+ }
 }
 function setMetric(metric){$('metric').value=metric;$('value').value=defaults[metric];render()}
 $('metric').addEventListener('change',()=>{$('value').value=defaults[$('metric').value];render()});

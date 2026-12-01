@@ -12,6 +12,7 @@ final class Request
     private string $body;
     private bool $bodyTooLarge;
     private bool $secureTransport;
+    private ?string $remoteAddress;
     private bool $queryStringValid;
     /** @var array<string, list<string>> */
     private array $queryParameters;
@@ -28,7 +29,8 @@ final class Request
         string $body = '',
         array $headers = [],
         bool $bodyTooLarge = false,
-        ?bool $secureTransport = null
+        ?bool $secureTransport = null,
+        ?string $remoteAddress = null
     ) {
         $query = parse_url($path, PHP_URL_QUERY);
         $queryStringValid = true;
@@ -46,6 +48,7 @@ final class Request
             || (isset($_SERVER['SERVER_PORT']) && (string) $_SERVER['SERVER_PORT'] === '443')
         );
         $this->headers = $headers;
+        $this->remoteAddress = $remoteAddress !== null && filter_var($remoteAddress, FILTER_VALIDATE_IP) !== false ? $remoteAddress : null;
     }
 
     public static function fromGlobals(): self
@@ -91,7 +94,8 @@ final class Request
             $body === false ? '' : $body,
             $headers,
             $declaredTooLarge,
-            null
+            null,
+            isset($_SERVER['REMOTE_ADDR']) && is_string($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : null
         );
     }
 
@@ -118,6 +122,12 @@ final class Request
     public function isSecureTransport(): bool
     {
         return $this->secureTransport;
+    }
+
+    /** Direct peer address from the web server; never trusts X-Forwarded-For. */
+    public function remoteAddress(): ?string
+    {
+        return $this->remoteAddress;
     }
 
     /**

@@ -6,6 +6,7 @@ on:
       - main
       - backend/issue-31-telemetry-history
       - security/issue-25-device-auth-patient-scope
+      - security/issue-25-operational-controls-final
     paths:
       - ".github/workflows/mariadb-qa.yml"
       - "backend/**"
@@ -53,6 +54,10 @@ jobs:
       SAUDE_CONECTADA_DB_USER: qa_user
       SAUDE_CONECTADA_DB_PASSWORD: qa_password_only
       SAUDE_CONECTADA_DB_CONNECT_TIMEOUT: "5"
+      SAUDE_CONECTADA_DB_STATEMENT_TIMEOUT_SECONDS: "10"
+      SAUDE_CONECTADA_REQUEST_TIMEOUT_SECONDS: "30"
+      SAUDE_CONECTADA_AUTH_RATE_LIMIT_KEY: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      SAUDE_CONECTADA_TELEMETRY_MAX_AGE_SECONDS: "2592000"
       SAUDE_CONECTADA_APP_ENV: test
       SAUDE_CONECTADA_AUTH_CSRF_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       MARIADB_HOST: 127.0.0.1
@@ -99,6 +104,8 @@ jobs:
       - name: Executar rollbacks compensatórios em banco descartável
         run: |
           php backend/bin/migrate.php rollback --confirm
+          php tests/database/rate-limits-mariadb-integration.php --expect-rate-limits-rolled-back
+          php backend/bin/migrate.php rollback --confirm
           php tests/database/security-mariadb-integration.php --expect-security-rolled-back
           php backend/bin/migrate.php rollback --confirm
           php tests/database/patients-mariadb-integration.php --expect-patients-rolled-back
@@ -117,6 +124,7 @@ jobs:
           php tests/database/alerts-mariadb-integration.php
           php tests/database/patients-mariadb-integration.php
           php tests/database/security-mariadb-integration.php
+          php tests/database/rate-limits-mariadb-integration.php
           php tests/database/authentication-mariadb-integration.php
           php backend/bin/migrate.php status
 

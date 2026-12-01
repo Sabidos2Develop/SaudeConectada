@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SaudeConectada\Backend\Http;
 
 use InvalidArgumentException;
+use RuntimeException;
 
 final class CorsPolicy
 {
@@ -37,16 +38,17 @@ final class CorsPolicy
 
     /** @var list<string> */
     private array $allowedOrigins;
+    private bool $requireHttpsOrigins;
 
     /**
      * @param list<string> $allowedOrigins Exact origins only; wildcards are not supported.
      */
-    public function __construct(array $allowedOrigins)
+    public function __construct(array $allowedOrigins, bool $requireHttpsOrigins = false)
     {
         $validatedOrigins = [];
 
         foreach ($allowedOrigins as $origin) {
-            if (!$this->isValidOrigin($origin)) {
+            if (!$this->isValidOrigin($origin) || ($requireHttpsOrigins && !str_starts_with(strtolower($origin), 'https://'))) {
                 throw new InvalidArgumentException('A lista de permissões CORS contém uma origem inválida.');
             }
 
@@ -54,13 +56,18 @@ final class CorsPolicy
         }
 
         $this->allowedOrigins = array_values(array_unique($validatedOrigins));
+        $this->requireHttpsOrigins = $requireHttpsOrigins;
     }
 
     public static function fromEnvironment(): self
     {
         $configuredOrigins = getenv('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS');
+        $production = strtolower(trim((string) (getenv('SAUDE_CONECTADA_APP_ENV') ?: ''))) === 'production';
 
         if ($configuredOrigins === false || trim($configuredOrigins) === '') {
+            if ($production) {
+                throw new RuntimeException('SAUDE_CONECTADA_CORS_ALLOWED_ORIGINS é obrigatória em produção.');
+            }
             return new self(self::DEFAULT_ALLOWED_ORIGINS);
         }
 
@@ -69,7 +76,10 @@ final class CorsPolicy
             static fn (string $origin): bool => $origin !== ''
         ));
 
-        return new self($origins);
+        if ($production && $origins === []) {
+            throw new RuntimeException('A allowlist CORS de produção não pode estar vazia.');
+        }
+        return new self($origins, $production);
     }
 
     /**
