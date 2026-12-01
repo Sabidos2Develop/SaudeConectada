@@ -261,14 +261,20 @@ $tests++;
 
 
 $validQuery = '/api/v1/telemetry?patient_id=pat-9921&from=2026-11-01T00%3A00%3A00Z&to=2026-11-30T00%3A00%3A00Z';
-$unavailableApplication = new Application(telemetryRepository: new HistoryUnavailableRepository());
+$unavailableApplication = new Application(
+    telemetryRepository: new HistoryUnavailableRepository(),
+    alertAccessContext: new HistoryTestAccessContext()
+);
 $unavailableResponse = $unavailableApplication->handle(new Request('GET', $validQuery));
 $unavailableBody = json_decode($unavailableResponse->body(), true, 512, JSON_THROW_ON_ERROR);
 expectHistory($unavailableResponse->statusCode() === 503, 'Banco indisponível deve retornar HTTP 503.');
 expectHistory(($unavailableBody['error']['code'] ?? null) === 'persistence_unavailable', 'Erro de conexão deve usar código seguro.');
 $tests++;
 
-$failedApplication = new Application(telemetryRepository: new HistoryFailedRepository());
+$failedApplication = new Application(
+    telemetryRepository: new HistoryFailedRepository(),
+    alertAccessContext: new HistoryTestAccessContext()
+);
 $failedResponse = $failedApplication->handle(new Request('GET', $validQuery));
 $failedBody = json_decode($failedResponse->body(), true, 512, JSON_THROW_ON_ERROR);
 expectHistory($failedResponse->statusCode() === 500, 'Falha de consulta deve retornar HTTP 500.');
