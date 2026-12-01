@@ -1,8 +1,8 @@
 # Contratos de integração Backend — Incremento 4
 
 - Issue: #59 — Inventário de APIs existentes e contratos de integração.
-- Versão: 1.0 — inventário estático da implementação na main após handoff do Incremento 3.
-- Estado: documentação técnica; precisa de revisão do Front-end e QA antes de aceite como contrato compartilhado.
+- Versão: 1.1 — reconciliação estática do catálogo da API com a `main` em 30/11/2026 (`e20d97a093ecafeab3c98ab470157332bfbc79b8`).
+- Estado: inventário técnico atualizado; ainda requer revisão do Front-end e QA antes do aceite como contrato compartilhado.
 - Segurança: ambiente local/controlado e dados sintéticos enquanto a Issue #25 estiver aberta.
 
 ## 1. Regras de integração
@@ -20,6 +20,40 @@ Convenções atuais:
 - CORS não é autenticação.
 
 ## 2. Endpoints existentes
+
+### Catálogo consolidado de rotas na `main`
+
+A tabela registra as rotas efetivamente registradas em `backend/src/Application.php` na revisão indicada no cabeçalho. Os contratos detalhados permanecem nos documentos específicos referenciados abaixo.
+
+| Método | Rota | Finalidade | Estado de acesso / observação |
+|---|---|---|---|
+| GET | `/health` | Health check da aplicação | Público; não comprova conexão com o banco nem autentica usuário |
+| POST | `/api/v1/auth/login` | Criar sessão de usuário | Sem sessão prévia; credenciais em JSON; retorna cookie HttpOnly e token CSRF |
+| GET | `/api/v1/auth/me` | Consultar identidade da sessão | Exige cookie de sessão válido; resposta não armazenável em cache |
+| POST | `/api/v1/auth/logout` | Revogar sessão | Exige CSRF quando há sessão; sem sessão, logout é idempotente |
+| POST | `/api/v1/telemetry` | Receber telemetria SC-TELEMETRY v1.0 | Ainda sem autenticação de dispositivo na `main`; uso local/controlado |
+| GET | `/api/v1/telemetry` | Consultar histórico de telemetria | Ainda sem autenticação/autorização por paciente na `main`; uso local/controlado |
+| GET | `/api/v1/alerts` | Listar alertas SC-ALERTS v1.0 | Identidade e concessão por paciente verificadas no servidor |
+| GET | `/api/v1/alerts/detail` | Consultar detalhe, evidências e histórico | Identidade e concessão por paciente verificadas no servidor |
+| POST | `/api/v1/alerts/review` | Registrar revisão humana | Sessão, CSRF e permissão server-side exigidos |
+| GET | `/api/v1/patients` | Listar/pesquisar pacientes | Sessão e escopo por paciente verificados no servidor |
+| GET | `/api/v1/patients/detail` | Consultar perfil cadastral | Sessão e escopo por paciente verificados no servidor |
+| POST | `/api/v1/patients` | Cadastrar perfil | Sessão e permissão de criação verificadas no servidor; CSRF |
+| PUT | `/api/v1/patients` | Atualizar perfil | Sessão, escopo e permissão de atualização verificados no servidor; CSRF |
+
+O catálogo não inclui rotas de CRUD de dispositivos, dashboard agregado ou indicadores: esses endpoints não estão registrados na `main` nesta revisão. Não inferir endpoints a partir de telas, propostas ou issues.
+
+### Autenticação de usuários e sessão
+
+As rotas `/api/v1/auth/*` são descritas em [Autenticação de usuários — API v1](../api/user-authentication-http-v1.md). Convenções relevantes para integração:
+
+- A sessão é entregue em cookie `HttpOnly`; o token bruto de sessão não é retornado no JSON nem deve ser persistido pelo Front-end em `localStorage` ou `sessionStorage`.
+- Login retorna a identidade pública do usuário e o token CSRF; `GET /api/v1/auth/me` restaura a identidade e o token CSRF da sessão atual.
+- Requisições mutáveis autenticadas por cookie enviam `X-CSRF-Token`, exceto o próprio login. Logout sem sessão é idempotente; com sessão válida, exige CSRF.
+- O cliente web deve enviar cookies com `credentials: 'include'`; a origem precisa constar na allowlist CORS do Backend.
+- Respostas de autenticação usam `Cache-Control: no-store`.
+
+A documentação específica prevalece para atributos exatos do cookie, expiração, papéis e concessões. Não criar uma sessão paralela no Front-end.
 
 ### GET /health
 Health check da aplicação, HTTP 200. Não comprova conexão com MariaDB nem autentica usuário.
@@ -90,7 +124,7 @@ Resposta:
 
 Conjunto vazio retorna HTTP 200, `data: []`, `total: 0`, `total_pages: 0`. Parâmetros inválidos/ausentes/desconhecidos/repetidos retornam 400 `invalid_query_parameters`; banco indisponível 503; falha de consulta 500.
 
-**Lacunas:** `device_id` ainda não é filtro aceito. A rota não autentica nem aplica autorização por paciente; Issue #25. Paginação é estável em conjunto estático, mas inserções concorrentes entre páginas podem deslocar registros.
+**Lacunas na revisão da `main`:** `device_id` ainda não é filtro aceito. A PR #78 está aberta para tratar esse filtro, mas não está integrada nesta revisão; não o tratar como disponível até merge e validação. A rota ainda não autentica nem aplica autorização por paciente; essa proteção permanece dependente da Issue #25. Paginação é estável em conjunto estático, mas inserções concorrentes entre páginas podem deslocar registros.
 
 ### GET /api/v1/alerts — SC-ALERTS v1.0
 Requer `patient_id`, `from`, `to`; opcionais `status`, `priority`, `page`, `per_page`. Intervalo usa `created_at_utc >= from` e `created_at_utc < to`, UTC, máximo 90 dias. Requer ator autenticado e acesso server-side ao paciente pelo `AlertAccessContextInterface`. Resposta HTTP 200 com `data` e `pagination`.
@@ -117,14 +151,17 @@ Prioridades são classificações operacionais, não gravidade clínica ou diagn
 | Recurso | Estado atual |
 |---|---|
 | `GET /health` | Sem autenticação |
-| `POST /api/v1/telemetry` | Sem autenticação de dispositivo |
-| `GET /api/v1/telemetry` | Sem autenticação/autorização por paciente |
-| Alertas | Contexto de acesso injetável; padrão anônimo nega acesso |
-| Pacientes | Contexto de acesso injetável; padrão anônimo nega acesso |
+| `POST /api/v1/auth/login` | Autentica credenciais provisionadas e cria sessão stateful |
+| `GET /api/v1/auth/me` | Exige sessão válida; retorna identidade e token CSRF |
+| `POST /api/v1/auth/logout` | Revoga sessão; exige CSRF quando autenticado |
+| `POST /api/v1/telemetry` | Sem autenticação de SmartBand na `main`; PR #85 aberta para a trilha de dispositivos |
+| `GET /api/v1/telemetry` | Sem autenticação/autorização por paciente na `main`; não considerar o filtro `patient_id` uma permissão |
+| Alertas | Identidade e concessões resolvidas no servidor; contexto anônimo nega acesso |
+| Pacientes | Identidade e escopo resolvidos no servidor; contexto anônimo nega acesso |
 
 A fixture `tests/fixtures/authorized-demo-api.php` e o ator `demo-reviewer-01` são exclusivos da demonstração sintética local, limitados ao loopback. Não são autenticação real e não devem ser reutilizados na aplicação.
 
-A Issue #25 é dependência transversal: estratégia de autenticação de usuários, autorização por perfil/paciente, credenciais de dispositivos, ciclo de vida, HTTPS, rate limiting, timeouts, idempotência/retentativas, logs seguros e testes. Não criar mecanismo paralelo. CSRF depende da estratégia de sessão/autenticação escolhida; não presumir cookie ou token antes dessa decisão.
+A autenticação stateful de usuários, o cookie HttpOnly, o token CSRF e os contextos server-side de identidade/concessão já estão descritos no contrato de autenticação e implementados na revisão da `main` indicada no cabeçalho. A Issue #25 continua aberta: ainda há itens de segurança pré-publicação, incluindo autenticação e ciclo de vida de credenciais de SmartBand, autorização da consulta histórica de telemetria, HTTPS/TLS publicado, rate limiting, limites operacionais, idempotência/retentativas, timeouts, política temporal, observabilidade e QA de segurança. A PR #85 está aberta para parte da autenticação de dispositivos e proteção do histórico; não considerar essa entrega disponível antes da integração e validação. Não criar mecanismo paralelo.
 
 ## 4. Lacunas e issues
 
@@ -132,7 +169,7 @@ A Issue #25 é dependência transversal: estratégia de autenticação de usuár
 |---|---|---:|---|
 | Cadastro/consulta/edição de pacientes | Migration 0003 e rotas GET/POST/PUT em implementação; acesso anônimo negado por padrão | #60 | QA e integração real de autenticação/autorização pela #25 |
 | Cadastro/consulta de dispositivos e vínculo | Sem cadastro/tabela/associação; `device_id` só aparece na telemetria/alertas | #61 | Definir origem, vínculo e autorização |
-| Filtro histórico por dispositivo | Não existe | #62 | Alteração aditiva e testes |
+| Filtro histórico por dispositivo | Não existe na `main`; PR #78 aberta e ainda não integrada | #62 | Aguardar merge/QA da alteração aditiva e atualizar o catálogo após confirmação |
 | Dashboard agregado | Sem endpoint | #63 | Confirmar indicadores, fórmulas e escopo |
 | Indicadores/relatórios | Sem endpoints | #64 | Aprovar origem, fórmula, período e dimensões |
 
@@ -155,7 +192,7 @@ O Documento de Visão cita pessoas acompanhadas, medições recebidas, alertas p
 | Dashboard | API agregada | Lacuna #63 |
 | Localizar paciente | API pacientes | Lacuna #60 |
 | SmartBand associada | API dispositivos | Lacuna #61 |
-| Histórico | GET /api/v1/telemetry | Existe; falta filtro device_id e autorização |
+| Histórico | GET /api/v1/telemetry | Existe; falta filtro device_id (PR #78 ainda aberta) e autorização por paciente (#25) |
 | Alertas/evidências | SC-ALERTS v1.0 | Existe; acesso real depende #25 |
 | Revisão humana | POST /api/v1/alerts/review | Existe; requer identidade e permissão reais |
 
@@ -175,10 +212,10 @@ O Documento de Visão cita pessoas acompanhadas, medições recebidas, alertas p
 
 ## 7. Próximos passos e aceite
 
-1. Revisão deste inventário pelo Backend, Front-end e QA (#59).
-2. Concluir os controles reais da Issue #25; a fixture local não os substitui.
-3. Implementar o filtro `device_id` na rota histórica (#62), sem alterar SC-TELEMETRY v1.0.
-4. Concluir QA da implementação de pacientes (#60) e integrar autenticação/autorização real pela #25; aprovar modelo de dispositivos antes de #61.
+1. Revisão deste inventário pelo Backend, Front-end e QA (#59), incluindo confirmação de métodos, payloads, respostas, erros, paginação, UTC, CSRF e credenciais.
+2. Concluir os controles restantes da Issue #25; a autenticação de usuários já presente na `main` não equivale à conclusão da trilha de segurança.
+3. Aguardar integração e QA da PR #78 para o filtro `device_id` (#62); atualizar este catálogo somente após confirmar o comportamento na `main`.
+4. Concluir QA da API de pacientes (#60) e validar o uso do contexto real de autenticação/autorização; aprovar modelo de dispositivos antes de #61.
 5. Aprovar fórmulas e fontes antes de dashboard/indicadores (#63/#64).
 
 ## 8. Referências normativas
@@ -188,7 +225,8 @@ O Documento de Visão cita pessoas acompanhadas, medições recebidas, alertas p
 - `docs/contracts/deterministic-alerts-v1.md` — SC-ALERTS v1.0
 - `backend/README.md`
 - `docs/api/patient-http-api-v1.md` — API de pacientes / Issue #60
+- `docs/api/user-authentication-http-v1.md` — sessão, CSRF e autenticação de usuários / Issue #25
 - Issues #25 e #59–#64.
 
 ## 9. Limitações
-Inventário produzido por inspeção estática dos arquivos e contratos da `main`. Não representa execução manual de endpoints nem aprovação independente do Front-end/QA. Não declarar testes de implementação executados com base neste documento.
+Inventário produzido por inspeção estática da árvore e dos contratos da `main` indicada no cabeçalho. Não representa execução manual de endpoints nem aprovação independente do Front-end/QA. A PR #78 e a PR #85 permanecem fora da `main` nesta revisão. Não declarar testes de implementação executados com base neste documento.
