@@ -51,13 +51,48 @@ final class AuthController
         }
 
         try {
-            if (!$this->rateLimiter->consume('auth.login_identifier', strtolower($loginIdentifier), 5, 900, 900)) {
-                return Response::json(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Muitas tentativas de autenticação. Tente novamente mais tarde.']], 429, ['Retry-After' => '900', 'Cache-Control' => 'no-store']);
-            }
+            // Always consume both independent buckets before deciding whether
+            // the attempt is allowed. A blocked identifier must not bypass
+            // accounting for the direct peer IP.
+            $identifierAllowed = $this->rateLimiter->consume(
+                'auth.login_identifier',
+                strtolower($loginIdentifier),
+                5,
+                900,
+                900
+            );
+
             $remoteAddress = $request->remoteAddress();
-            if ($remoteAddress !== null && !$this->rateLimiter->consume('auth.login_ip', $remoteAddress, 30, 900, 900)) {
-                return Response::json(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Muitas tentativas originadas deste endereço. Tente novamente mais tarde.']], 429, ['Retry-After' => '900', 'Cache-Control' => 'no-store']);
+            $ipAllowed = true;
+            if ($remoteAddress !== null) {
+                $ipAllowed = $this->rateLimiter->consume(
+                    'auth.login_ip',
+                    $remoteAddress,
+                    30,
+                    900,
+                    900
+                );
             }
+
+            if (!$identifierAllowed || !$ipAllowed) {
+                // Both login buckets currently use a 15-minute block. Prefer
+                // the IP message when both are blocked so the response reflects
+                // the broader source-level protection that also fired.
+                $message = !$ipAllowed
+                    ? 'Muitas tentativas originadas deste endereço. Tente novamente mais tarde.'
+                    : 'Muitas tentativas de autenticação. Tente novamente mais tarde.';
+
+                return Response::json([
+                    'error' => [
+                        'code' => 'rate_limit_exceeded',
+                        'message' => $message,
+                    ],
+                ], 429, [
+                    'Retry-After' => '900',
+                    'Cache-Control' => 'no-store',
+                ]);
+            }
+
             $result = $this->sessions->login($loginIdentifier, $password);
             if ($result === null) {
                 return $this->error(401, 'invalid_credentials', 'Login ou senha inválidos.');
