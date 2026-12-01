@@ -8,6 +8,7 @@ import { DashboardPage } from '../pages/DashboardPage'
 import { IndicatorsPage } from '../pages/IndicatorsPage'
 import { PatientRecordPage } from '../pages/PatientRecordPage'
 import { PatientsPage } from '../pages/PatientsPage'
+import { DevicesPage } from '../pages/DevicesPage'
 import { TelemetryTrendCharts } from '../components/TelemetryTrendCharts'
 import { AuthProvider } from '../auth/AuthProvider'
 import type { AuthAdapter, Session, UserRole } from '../auth/types'
@@ -225,6 +226,62 @@ describe('Issue #69 — histórico e gráficos de telemetria', () => {
     expect(screen.getByText('120/80 mmHg')).toBeInTheDocument()
     expect(requests[0].searchParams.get('patient_id')).toBe('pat-synth-01')
     expect(requests[0].searchParams.get('per_page')).toBe('50')
+  })
+})
+
+describe('Issue #69 — inventário e associação de SmartBands', () => {
+  const device = {
+    device_id: 'smartband-synth-01',
+    display_name: 'SmartBand Sintética',
+    status: 'active' as const,
+    communication_interval_seconds: 10 as const,
+    created_at: '2026-11-01T10:00:00.000000Z',
+    updated_at: '2026-12-01T10:00:00.000000Z',
+    last_authenticated_at: '2026-12-01T10:00:00.000000Z',
+    assignment: {
+      assignment_id: '81',
+      patient_id: patient.patient_id,
+      patient_display_name: patient.display_name,
+      started_at_utc: '2026-11-20T10:00:00.000000Z',
+      last_received_at_utc: '2026-12-01T10:01:00.000000Z',
+      communication_state: 'updated' as const,
+      evaluated_at_utc: '2026-12-01T10:02:00.000000Z',
+    },
+  }
+
+  it('consulta inventário, separa autenticação da última telemetria e associa com replace_existing explícito', async () => {
+    const calls: Array<{ path: string; method: string; body?: unknown }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init = {}) => {
+      const path = new URL(String(input)).pathname
+      const method = (init.method ?? 'GET').toUpperCase()
+      calls.push({ path, method, body: init.body ? JSON.parse(String(init.body)) : undefined })
+      if (method === 'POST' && path === '/api/v1/devices/assignments') {
+        return json({ data: { assignment_id: '82', device_id: 'smartband-synth-02', patient_id: patient.patient_id, started_at_utc: '2026-12-01T12:00:00.000000Z', ended_at_utc: null, replaced_assignments: 1 } }, 201)
+      }
+      if (method === 'GET' && path === '/api/v1/devices') {
+        return json({ data: [device], pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 } })
+      }
+      throw new Error('Rota não simulada: ' + method + ' ' + path)
+    })
+    const actor = userEvent.setup()
+    renderWithAuth(<DevicesPage />, 'administrator', ['devices.read', 'devices.manage'])
+
+    expect(await screen.findByText('SmartBand Sintética')).toBeInTheDocument()
+    expect(screen.getByText('Recepção atualizada')).toBeInTheDocument()
+    expect(screen.getByText('Última telemetria recebida')).toBeInTheDocument()
+    expect(screen.getByText('Última autenticação do dispositivo')).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Associar SmartBand' }))
+    await actor.type(screen.getByLabelText('Identificador do dispositivo'), 'smartband-synth-02')
+    await actor.type(screen.getByLabelText('Identificador do paciente'), patient.patient_id)
+    await actor.click(screen.getByLabelText(/Reassociar encerrando vínculos ativos conflitantes/))
+    await actor.click(screen.getByRole('button', { name: 'Criar associação' }))
+
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.path === '/api/v1/devices/assignments')).toBe(true))
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
+      device_id: 'smartband-synth-02',
+      patient_id: patient.patient_id,
+      replace_existing: true,
+    })
   })
 })
 
