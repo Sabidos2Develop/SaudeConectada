@@ -9,14 +9,16 @@ use InvalidArgumentException;
 final class CorsPolicy
 {
     /**
-     * CORS methods are scoped per route. PUT is exposed only for patient
-     * updates and is not enabled for telemetry or alert endpoints.
+     * CORS methods are scoped per route. Credentialed browser requests are
+     * restricted to the exact allowlist; no wildcard origins are accepted.
      *
      * @var array<string,list<string>>
      */
     private const ROUTE_METHODS_BY_PATH = [
         '/api/v1/telemetry' => ['GET', 'POST'],
-        // Preserve the pre-existing CORS preflight contract for alert routes.
+        '/api/v1/auth/login' => ['POST'],
+        '/api/v1/auth/me' => ['GET'],
+        '/api/v1/auth/logout' => ['POST'],
         '/api/v1/alerts' => ['GET', 'POST'],
         '/api/v1/alerts/detail' => ['GET', 'POST'],
         '/api/v1/alerts/review' => ['GET', 'POST'],
@@ -31,7 +33,7 @@ final class CorsPolicy
     ];
 
     /** @var list<string> */
-    private const ALLOWED_HEADERS = ['accept', 'content-type'];
+    private const ALLOWED_HEADERS = ['accept', 'content-type', 'x-csrf-token'];
 
     /** @var list<string> */
     private array $allowedOrigins;
@@ -71,9 +73,6 @@ final class CorsPolicy
     }
 
     /**
-     * Apply the exact route policy; the callback keeps routing independent
-     * from browser-origin policy.
-     *
      * @param callable(Request): Response $next
      */
     public function handle(Request $request, callable $next): Response
@@ -87,9 +86,6 @@ final class CorsPolicy
         }
 
         $origin = $request->header('Origin');
-
-        // Non-browser clients such as cURL do not send Origin and keep the
-        // existing HTTP behavior.
         if ($origin === null) {
             return $next($request);
         }
@@ -98,10 +94,9 @@ final class CorsPolicy
             return $this->originNotAllowed();
         }
 
-        $response = $next($request);
-
-        return $response->withHeaders([
+        return $next($request)->withHeaders([
             'Access-Control-Allow-Origin' => $origin,
+            'Access-Control-Allow-Credentials' => 'true',
             'Vary' => 'Origin',
         ]);
     }
@@ -148,7 +143,6 @@ final class CorsPolicy
         }
 
         $requestedHeaders = $request->header('Access-Control-Request-Headers') ?? '';
-
         foreach (array_filter(array_map('trim', explode(',', strtolower($requestedHeaders)))) as $header) {
             if (!in_array($header, self::ALLOWED_HEADERS, true)) {
                 return Response::json([
@@ -162,8 +156,9 @@ final class CorsPolicy
 
         return Response::noContent(204, [
             'Access-Control-Allow-Origin' => $origin,
+            'Access-Control-Allow-Credentials' => 'true',
             'Access-Control-Allow-Methods' => implode(', ', $allowedMethods),
-            'Access-Control-Allow-Headers' => 'Content-Type, Accept',
+            'Access-Control-Allow-Headers' => 'Content-Type, Accept, X-CSRF-Token',
             'Access-Control-Max-Age' => '600',
             'Allow' => implode(', ', $routeMethods),
             'Vary' => 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
@@ -180,7 +175,6 @@ final class CorsPolicy
         ], 403);
     }
 
-    /** Check both syntactic validity and exact membership in the allowlist. */
     private function isAllowedOrigin(string $origin): bool
     {
         return $this->isValidOrigin($origin)
@@ -190,7 +184,6 @@ final class CorsPolicy
     private function isValidOrigin(string $origin): bool
     {
         $parts = parse_url($origin);
-
         if (!is_array($parts)) {
             return false;
         }
