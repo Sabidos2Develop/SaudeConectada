@@ -8,7 +8,7 @@ Requer Node.js 22.22.2+ (linha 22.x) ou Node.js 24.15.0+ (linha 24.x), conforme 
 
 | Comando | Uso |
 |---|---|
-| `npm install` | Instala as dependências |
+| `npm ci` | Instala exatamente as dependências travadas no `package-lock.json` |
 | `npm run dev` | Inicia em `http://127.0.0.1:5173` |
 | `npm test` | Executa os testes (Vitest + Testing Library) |
 | `npm run build` | Verifica tipos e gera o build |
@@ -79,7 +79,7 @@ Os estados `awaiting_first_reading`, `updated` e `no_update` são derivados da �
 
 - `GET /api/v1/telemetry?patient_id=&from=&to=&device_id=&metric=&page=&per_page=`
 
-`patient_id`, `from` e `to` são obrigatórios. `device_id` é filtro opcional adicionado pela PR #91. As seis métricas SC-TELEMETRY v1.0 são preservadas: `spo2`, `heart_rate`, `temperature`, `blood_pressure`, `fall_sensor` e `panic_button`. Pressão arterial é um objeto composto (`systolic`/`diastolic`); queda e botão de pânico são eventos booleanos. IDs BIGINT continuam strings. A ingestão `POST /api/v1/telemetry` não é chamada pela tela: ela exige Bearer token provisionado para dispositivo e `Idempotency-Key`.
+`patient_id`, `from` e `to` são obrigatórios. `device_id` é filtro opcional adicionado pela PR #91. As seis métricas SC-TELEMETRY v1.0 são preservadas: `spo2`, `heart_rate`, `temperature`, `blood_pressure`, `fall_sensor` e `panic_button`. O prontuário apresenta gráficos temporais para SpO₂, frequência cardíaca, temperatura e pressão arterial (duas séries: sistólica e diastólica), construídos somente com registros numéricos retornados pela API na página atual. Queda e botão de pânico permanecem como eventos booleanos na tabela, nunca como séries numéricas. IDs BIGINT continuam strings. A ingestão `POST /api/v1/telemetry` não é chamada pela tela: ela exige Bearer token provisionado para dispositivo e `Idempotency-Key`.
 
 **Dashboard (Issue #63 / PR #94)**
 
@@ -91,7 +91,7 @@ O resumo inclui `computed_at_utc`, período [from,to), perfis no escopo de leitu
 
 - `GET /api/v1/indicators?from=&to=&bucket=day|week&metric=&priority=`
 
-Período obrigatório, máximo de 90 dias. Buckets semanais começam na segunda-feira UTC. Telemetria é agrupada por horário da medição; alertas, por criação e estado atual. Tempos médios de reconhecimento/resolução exibem amostras e média; ausência de amostra é `null`, não zero.
+Período obrigatório, máximo de 90 dias. Buckets semanais começam na segunda-feira UTC. Telemetria é agrupada por horário da medição; alertas, por criação e estado atual. A interface identifica a origem como API PHP e mostra o horário em que a consulta foi concluída no navegador (não o apresenta como timestamp de cálculo do servidor). Tempos médios de reconhecimento/resolução exibem amostras e média; ausência de amostra é `null`, não zero.
 
 **Alertas (Incremento 3, reutilizados nas Issues #70 e #73)**
 
@@ -122,3 +122,19 @@ O frontend só apresenta transições válidas no SC-ALERTS v1.0: `awaiting_huma
 Use exclusivamente `127.0.0.1` ou exclusivamente `localhost`, dados sintéticos e ambiente local/controlado. Não exponha a API à LAN/internet nem use dados pessoais/reais com base apenas no aceite local dessas entregas: a documentação do Backend ainda registra hardening operacional, HTTPS, controles de dispositivos e revisão independente como dependências antes de publicação.
 
 CORS não autentica dispositivos. Não versionar chaves, senhas, cookies, tokens de sessão, CSRF ou credenciais de SmartBand.
+
+## Validação automatizada e pacote ZIP
+
+O workflow `.github/workflows/frontend-qa.yml` executa `npm ci`, `npm test` e `npm run build` quando a branch de integração recebe alterações. Após os testes e o build, ele publica o artefato `saude-conectada-frontend-<commit>` contendo o código-fonte do frontend e a pasta `dist/`, sem `node_modules` e sem arquivos locais de ambiente. O artefato fica disponível no GitHub Actions por 14 dias.
+
+A suíte cobre autenticação oficial (login/logout, sessão expirada, erros e CSRF), navegação, dashboard (incluindo distribuições por estado e prioridade), CRUD e filtros de pacientes, inventário/associação de SmartBands, gráficos das quatro métricas numéricas, preservação dos eventos booleanos, revisão humana (justificativa, autorização e erro da API) e filtros/indicadores.
+
+### Verificação manual antes de encerrar as Issues #65–#71
+
+- Executar a aplicação com backend local e dados estritamente sintéticos; verificar sessão e permissões com os três papéis.
+- Conferir fluxo de pacientes e SmartBands com o Backend real, inclusive paciente fora do escopo e erros 401/403/409/422.
+- Conferir as seis métricas, paginação e filtros; pressão deve mostrar sistólica/diastólica e eventos de queda/pânico devem permanecer booleanos.
+- Conferir as transições SC-ALERTS válidas e rejeitadas, evidências e histórico.
+- Verificar visualmente larguras móveis (360 px e 390 px), tablet (768 px) e desktop (1280 px ou superior), teclado, foco e leitores de tela.
+- A execução automatizada não substitui a revisão independente do QA nem a demonstração ponta a ponta com API e banco integrados.
+
