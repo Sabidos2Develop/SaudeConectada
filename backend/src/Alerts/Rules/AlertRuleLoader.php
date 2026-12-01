@@ -24,8 +24,26 @@ final class AlertRuleLoader
     ) {
     }
 
-    /** @return list<array{rule:array<string,mixed>,snapshot:array<string,mixed>,sha256:string,path:string}> */
+    /**
+     * Regras que o motor executa: aprovadas e habilitadas.
+     *
+     * @return list<array{rule:array<string,mixed>,snapshot:array<string,mixed>,sha256:string,path:string}>
+     */
     public function loadAll(): array
+    {
+        return array_values(array_filter(
+            $this->catalog(),
+            static fn (array $entry): bool => self::isActive($entry['rule'])
+        ));
+    }
+
+    /**
+     * Todas as regras versionadas e válidas, inclusive rascunhos, rejeitadas e desabilitadas.
+     * Serve à consulta; o motor continua usando somente loadAll().
+     *
+     * @return list<array{rule:array<string,mixed>,snapshot:array<string,mixed>,sha256:string,path:string}>
+     */
+    public function catalog(): array
     {
         if (!is_dir($this->directory) || !is_readable($this->directory)) {
             throw new AlertRuleConfigurationException('Diretório de regras inexistente ou sem permissão de leitura.');
@@ -82,10 +100,6 @@ final class AlertRuleLoader
                 throw new AlertRuleConfigurationException('Regra demo_only recusada fora de development/test: ' . $identity);
             }
 
-            if ($rule['approval_status'] !== 'approved' || !$rule['enabled']) {
-                continue;
-            }
-
             $loaded[] = [
                 'rule' => $rule,
                 'snapshot' => $document,
@@ -100,6 +114,12 @@ final class AlertRuleLoader
         });
 
         return $loaded;
+    }
+
+    /** @param array<string,mixed> $rule */
+    public static function isActive(array $rule): bool
+    {
+        return $rule['approval_status'] === 'approved' && $rule['enabled'] === true;
     }
 
     /** @param array<string,mixed> $rule */

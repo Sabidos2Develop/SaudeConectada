@@ -170,6 +170,7 @@ Alertas, vínculos de evidência, histórico do sistema e cursores são persisti
 - `GET /api/v1/alerts?patient_id=...&from=...&to=...`: listagem paginada, filtros opcionais `status` e `priority`.
 - `GET /api/v1/alerts/detail?alert_id=...`: detalhe, snapshot da regra, evidências e histórico.
 - `POST /api/v1/alerts/review`: recebe `alert_id`, `target_status`, `justification` e `notes` opcionais.
+- `GET /api/v1/alert-rules`: consulta somente leitura das regras versionadas, com `active` e `sha256`; exige sessão. Consulte o [contrato HTTP](../docs/api/alert-rules-http-api-v1.md).
 
 A API injeta `AlertAccessContextInterface` e exige identidade autenticada + permissão server-side por paciente. O contexto de produção é resolvido pela sessão e pelas concessões explícitas `user_patient_access`; o contexto anônimo e doubles são utilizados apenas em testes. Transições seguem SC-ALERTS v1.0 e registram ator/justificativa/histórico na mesma transação.
 

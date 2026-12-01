@@ -43,6 +43,7 @@ Abra `http://127.0.0.1:5173`. Use o mesmo hostname nos dois lados (`127.0.0.1` o
 | `/dispositivos` | SmartBands | Listagem/detalhe, metadados, associação, reassociação e encerramento de vínculo |
 | `/prontuario` | Prontuário de telemetria | `GET /api/v1/telemetry` com paciente, período, `device_id`, métrica e paginação |
 | `/triagem` | Central de alertas | `GET /api/v1/alerts`, detalhe/evidências e `POST /api/v1/alerts/review` |
+| `/regras` | Regras determinísticas (somente consulta) | `GET /api/v1/alert-rules` |
 | `/indicadores` | Indicadores operacionais | `GET /api/v1/indicators` com agrupamento diário/semanal e filtros |
 
 ### Contratos e endpoints consumidos
@@ -98,6 +99,7 @@ Período obrigatório, máximo de 90 dias. Buckets semanais começam na segunda-
 - `GET /api/v1/alerts?patient_id=&from=&to=&status=&priority=&page=&per_page=`
 - `GET /api/v1/alerts/detail?alert_id=`
 - `POST /api/v1/alerts/review` com `alert_id`, `target_status`, `justification` e `notes` opcional.
+- `GET /api/v1/alert-rules` (sem parâmetros): regras versionadas do motor, com `active` indicando as que estão em execução.
 
 O frontend só apresenta transições válidas no SC-ALERTS v1.0: `awaiting_human_review → acknowledged → under_review → confirmed → resolved`, com `under_review → dismissed` como alternativa terminal. A justificativa é obrigatória. O ator vem da sessão do servidor; nunca é enviado no JSON do cliente.
 
@@ -114,7 +116,6 @@ O frontend só apresenta transições válidas no SC-ALERTS v1.0: `awaiting_huma
 
 - `/console-iot`: o envio continua no simulador SmartBand com credencial de dispositivo provisionada pelo Backend. Não colocar Bearer token em HTML ou no armazenamento do frontend.
 - `/relatorios-ia`: reservado ao Incremento 5; não há resultados de IA disponíveis nesses endpoints.
-- `/regras`: administração de regras não está no escopo deste módulo; regras continuam versionadas/controladas pelo Backend.
 - `/auditoria`: revisões de alertas e alterações de dispositivos são auditadas no Backend, mas não há endpoint de consulta geral da trilha neste conjunto de entregas.
 
 ## Segurança e ambiente

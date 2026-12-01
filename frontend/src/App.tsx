@@ -7,6 +7,7 @@ import { PatientsPage } from './pages/PatientsPage'
 import { PatientDetailPage } from './pages/PatientDetailPage'
 import { PatientRecordPage } from './pages/PatientRecordPage'
 import { AlertsPage } from './pages/AlertsPage'
+import { AlertRulesPage } from './pages/AlertRulesPage'
 import { IndicatorsPage } from './pages/IndicatorsPage'
 import { PendingPage } from './pages/PendingPage'
 import { LoginPage } from './pages/auth/LoginPage'
@@ -57,18 +58,7 @@ export function App() {
               />
             }
           />
-          <Route
-            path="/regras"
-            element={
-              <PendingPage
-                title="Regras determinísticas"
-                description="Consulta de regras aprovadas e versões do motor SC-ALERTS."
-                status="api"
-                reason="O Incremento 4 não disponibiliza API de administração de regras. As definições permanecem versionadas e controladas no Backend/repositório."
-                planned={['Consultar documentação das regras', 'Exibir versão e origem determinística nos detalhes dos alertas']}
-              />
-            }
-          />
+          <Route path="/regras" element={<AlertRulesPage />} />
           <Route
             path="/auditoria"
             element={
