@@ -81,6 +81,7 @@ try {
             'value_json' => '{"systolic":120,"diastolic":80}',
             'unit' => 'mmHg',
             'patient_id' => $patientId,
+            'device_id' => 'qa-history-device-other-' . $token,
             'measured_at_utc' => $measuredAt,
         ],
         [
@@ -109,7 +110,7 @@ try {
     foreach ($fixtures as $fixture) {
         $insertedIds[] = $repository->persist([
             'schema_version' => '1.0',
-            'device_id' => $deviceId,
+            'device_id' => $fixture['device_id'] ?? $deviceId,
             'patient_id' => $fixture['patient_id'],
             'metric' => $fixture['metric'],
             'value_json' => $fixture['value_json'],
@@ -163,6 +164,19 @@ try {
     expectHistoryIntegration(
         array_column($secondBody['data'], 'id') === [$insertedIds[0]],
         'Página seguinte deve recuperar o próximo registro sem repetir a página anterior.'
+    );
+
+    $deviceParameters = $baseParameters + ['device_id' => $deviceId];
+    $deviceResponse = $application->handle($makeRequest($deviceParameters));
+    $deviceBody = json_decode($deviceResponse->body(), true, 512, JSON_THROW_ON_ERROR);
+    expectHistoryIntegration($deviceResponse->statusCode() === 200, 'Filtro real por device_id deve retornar HTTP 200.');
+    expectHistoryIntegration(
+        array_column($deviceBody['data'], 'id') === [$insertedIds[2], $insertedIds[0]],
+        'SELECT deve retornar somente registros do paciente e dispositivo filtrados, excluindo outro dispositivo, outro paciente e registros fora do período.'
+    );
+    expectHistoryIntegration(
+        $deviceBody['pagination']['total'] === 2,
+        'COUNT real deve considerar device_id junto aos demais filtros.'
     );
 
     $metricParameters = $baseParameters + ['metric' => 'spo2'];
@@ -252,9 +266,13 @@ try {
     echo "OK: HTTP GET -> Application -> PDO -> MariaDB; filtros, paginação, BIGINT, tipos JSON, intervalo e SQL parametrizado validados.\n";
 } finally {
     $cleanup = $pdo->prepare(
-        'DELETE FROM telemetry_records WHERE device_id = :device_id'
+        'DELETE FROM telemetry_records
+         WHERE device_id IN (:device_id, :other_device_id)'
     );
-    $cleanup->execute([':device_id' => $deviceId]);
+    $cleanup->execute([
+        ':device_id' => $deviceId,
+        ':other_device_id' => 'qa-history-device-other-' . $token,
+    ]);
     $pdo->prepare('DELETE FROM user_patient_access WHERE user_id = :user_id')->execute(['user_id' => $userId]);
     $pdo->prepare('DELETE FROM user_sessions WHERE user_id = :user_id')->execute(['user_id' => $userId]);
     $pdo->prepare('DELETE FROM users WHERE user_id IN (:user_id, :grantor_id)')->execute([
