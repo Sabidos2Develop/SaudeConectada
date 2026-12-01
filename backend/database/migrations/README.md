@@ -53,3 +53,16 @@ A migration `0004_create_security_identity` adiciona:
 A migration não altera telemetrias, alertas, pacientes ou contratos existentes. As concessões não têm FK para `patients`, permitindo autorização de histórico por `patient_id` mesmo quando não há perfil cadastral; a nova associação de dispositivo, por sua vez, exige paciente cadastrado. Um dispositivo pode ter somente uma associação ativa, mantendo associações encerradas como histórico.
 
 O rollback 0004 remove somente as oito tabelas novas. A presença dessas tabelas não ativa autenticação: endpoints e adaptadores de identidade serão integrados em etapas seguintes, com QA independente.
+
+
+## 0006 — dispositivos e agregações do Incremento 4 (Issues #61, #63 e #64)
+
+A migration `0006_incremento_4_devices_analytics` evolui o modelo existente sem reescrever migrations aplicadas:
+
+- adiciona `devices.communication_interval_seconds`, com default 10 e valores permitidos 5, 10 ou 30 segundos;
+- adiciona `device_patient_assignments.active_patient_id` gerada para impor no banco no máximo uma associação ativa por paciente, além da restrição existente por dispositivo;
+- adiciona índice para buscar a última telemetria recebida por par dispositivo/paciente durante a associação atual.
+
+O intervalo representa a expectativa de recebimento configurada para o simulador. Os estados exibidos são `awaiting_first_reading`, `updated` e `no_update`; eles descrevem recepção de dados sintéticos e não provam conectividade física. Associações encerradas e histórico de telemetria permanecem preservados.
+
+O rollback 0006 remove somente a coluna de intervalo, a coluna/índice gerados e o índice de consulta adicionados por essa versão. Não remove dispositivos, associações, pacientes ou telemetrias.

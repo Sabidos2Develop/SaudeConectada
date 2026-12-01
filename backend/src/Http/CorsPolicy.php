@@ -25,12 +25,20 @@ final class CorsPolicy
         '/api/v1/alerts/review' => ['GET', 'POST'],
         '/api/v1/patients' => ['GET', 'POST', 'PUT'],
         '/api/v1/patients/detail' => ['GET'],
+        '/api/v1/devices' => ['GET', 'PUT'],
+        '/api/v1/devices/detail' => ['GET'],
+        '/api/v1/devices/assignments' => ['POST'],
+        '/api/v1/devices/assignments/end' => ['POST'],
+        '/api/v1/dashboard/summary' => ['GET'],
+        '/api/v1/indicators' => ['GET'],
     ];
 
     /** @var list<string> */
     private const DEFAULT_ALLOWED_ORIGINS = [
         'http://127.0.0.1:5500',
         'http://localhost:5500',
+        'http://127.0.0.1:5173',
+        'http://localhost:5173',
     ];
 
     /** @var list<string> */

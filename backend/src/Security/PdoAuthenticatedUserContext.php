@@ -10,7 +10,7 @@ use SaudeConectada\Backend\Database\PdoConnectionFactory;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Patients\Security\PatientAccessContextInterface;
 
-final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, PatientAccessContextInterface
+final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, PatientAccessContextInterface, DeviceManagementAccessContextInterface, ReportingAccessContextInterface
 {
     private ?array $principal = null;
     private ?PDO $connection = null;
@@ -118,6 +118,54 @@ final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, 
         // administrator role. Patient grants do not elevate a viewer or
         // professional into a write-capable role.
         return $this->principal !== null && $this->principal['role'] === 'administrator';
+    }
+
+    public function canReadDevicesForPatient(string $patientId): bool
+    {
+        if ($this->principal === null || $patientId === '') {
+            return false;
+        }
+
+        // Administrators manage the registry; other roles see a device only
+        // through an active, explicit can_read grant for its current patient.
+        if ($this->principal['role'] === 'administrator') {
+            return true;
+        }
+
+        return $this->canAccessPatient($patientId);
+    }
+
+    public function canManageDevices(): bool
+    {
+        return $this->principal !== null && $this->principal['role'] === 'administrator';
+    }
+
+    /**
+     * Reporting scope intentionally excludes the administrator's patient-registry
+     * management capability. Clinical aggregates require explicit can_read grants.
+     *
+     * @return list<string>
+     */
+    public function readablePatientIds(): array
+    {
+        if ($this->principal === null) {
+            return [];
+        }
+
+        $statement = $this->connection()->prepare(
+            'SELECT patient_id
+             FROM user_patient_access
+             WHERE user_id = :user_id
+               AND is_active = 1
+               AND can_read = 1
+             ORDER BY patient_id'
+        );
+        $statement->execute(['user_id' => $this->principal['user_id']]);
+
+        return array_values(array_map(
+            static fn (array $row): string => (string) $row['patient_id'],
+            $statement->fetchAll(PDO::FETCH_ASSOC)
+        ));
     }
 
     private function connection(): PDO
