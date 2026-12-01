@@ -108,8 +108,8 @@ export function AlertsPage() {
       setDetail(result.data)
       setTargetStatus(nextTransitions(result.data.status)[0] ?? '')
       setJustification(''); setNotes('')
-      setNotice('Revisão registrada no histórico de auditoria.')
       await load()
+      setNotice('Revisão registrada no histórico de auditoria.')
     } catch (cause) {
       setReviewError(cause instanceof ApiError ? cause.message : 'Não foi possível registrar a revisão.')
     } finally { setSaving(false) }
