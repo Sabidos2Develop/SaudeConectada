@@ -223,7 +223,6 @@ final class UserSessionService
             return;
         }
 
-        $pdo = $this->connection();
         $this->revokeHash(hash('sha256', $this->sessionToken, true), 'user_logout');
         $this->recordAudit(
             'user',
@@ -310,20 +309,19 @@ final class UserSessionService
     {
         $environment = getenv('SAUDE_CONECTADA_APP_ENV');
 
-        // The HTTP bootstrap may clear a cookie before the DB connection (and
-        // dotenv loader) is invoked. Resolve this one setting from the same root .env.
+        // A cookie can be cleared before the database dotenv loader runs.
         if ($environment === false) {
             $dotenv = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . '.env';
             if (is_file($dotenv) && is_readable($dotenv)) {
                 $lines = file($dotenv, FILE_IGNORE_NEW_LINES);
                 if (is_array($lines)) {
                     foreach ($lines as $line) {
-                        if (preg_match('/\ASA UDE_CONECTADA_APP_ENV\s*=\s*(.*)\z/', $line, $matches) === 1) {
-                            $environment = trim($matches[1], " \t\n\r\0\x0B\"'");
-                            break;
-                        }
-                        if (preg_match('/\ASA UDE_CONECTADA_APP_ENV\s*=\s*(.*)\z/', $line, $matches) === 1) {
-                            $environment = trim($matches[1], " \t\n\r\0\x0B\"'");
+                        $line = trim($line);
+                        if (str_starts_with($line, 'SAUDE_CONECTADA_APP_ENV=')) {
+                            $environment = trim(
+                                substr($line, strlen('SAUDE_CONECTADA_APP_ENV=')),
+                                " \\t\\n\\r\\0\\x0B\\\"'"
+                            );
                             break;
                         }
                     }
