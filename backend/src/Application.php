@@ -94,6 +94,10 @@ final class Application
         ?AuditAccessContextInterface $auditAccessContext = null,
         ?Closure $auditRepositoryFactory = null
     ) {
+        // Make .env settings available to auth rate limiting, CORS and other
+        // request configuration before any component reads getenv().
+        PdoConnectionFactory::loadEnvironment();
+
         $this->router = new Router();
         $this->corsPolicy = $corsPolicy ?? CorsPolicy::fromEnvironment();
 

@@ -13,9 +13,15 @@ final class PdoConnectionFactory
 {
     private static bool $dotEnvLoaded = false;
 
-    public static function fromEnvironment(): PDO
+    /** Load local configuration without opening a database connection. */
+    public static function loadEnvironment(): void
     {
         self::loadDotEnv();
+    }
+
+    public static function fromEnvironment(): PDO
+    {
+        self::loadEnvironment();
 
         $passwordValue = getenv('SAUDE_CONECTADA_DB_PASSWORD');
         $settings = [
@@ -129,7 +135,10 @@ final class PdoConnectionFactory
         self::$dotEnvLoaded = true;
         $path = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . '.env';
 
-        if (!is_file($path) || !is_readable($path)) {
+        // `is_readable()` can return false for readable OneDrive Files On-Demand
+        // placeholders on Windows. Let `file()` make the authoritative read
+        // attempt below and keep its existing failure handling.
+        if (!is_file($path)) {
             return;
         }
 

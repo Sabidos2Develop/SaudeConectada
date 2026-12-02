@@ -336,7 +336,9 @@ final class UserSessionService
         // A cookie can be cleared before the database dotenv loader runs.
         if ($environment === false) {
             $dotenv = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . '.env';
-            if (is_file($dotenv) && is_readable($dotenv)) {
+            // OneDrive Files On-Demand can report a readable file as not
+            // readable through PHP's metadata check on Windows. Try opening it.
+            if (is_file($dotenv)) {
                 $lines = file($dotenv, FILE_IGNORE_NEW_LINES);
                 if (is_array($lines)) {
                     foreach ($lines as $line) {

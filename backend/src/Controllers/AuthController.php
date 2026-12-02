@@ -109,7 +109,21 @@ final class AuthController
                 'Cache-Control' => 'no-store',
                 'Pragma' => 'no-cache',
             ]);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $cause = $exception;
+            while ($cause->getPrevious() !== null) {
+                $cause = $cause->getPrevious();
+            }
+            $sqlState = $cause instanceof \PDOException
+                ? (string) ($cause->errorInfo[0] ?? $cause->getCode())
+                : 'n/a';
+            error_log(sprintf(
+                '[Saude Conectada API] Login unavailable (exception=%s; cause=%s; sqlstate=%s).',
+                $exception::class,
+                $cause::class,
+                $sqlState
+            ));
+
             return $this->error(503, 'authentication_unavailable', 'O serviço de autenticação está temporariamente indisponível.');
         }
     }

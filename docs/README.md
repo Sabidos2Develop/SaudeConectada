@@ -4,6 +4,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 
 ## Documentos
 
+- [Diagnóstico e correção do erro 503 no login](runbooks/diagnostico-login-503.md)
 - [Estrutura inicial do repositório](architecture/estrutura-inicial.md)
 - [Backlog do Incremento 1 — Comunicação e coleta de dados](increments/incremento-1-backlog.md)
 - [Contrato interno de telemetria SC-TELEMETRY v1.0](contracts/telemetry-v1.md)
