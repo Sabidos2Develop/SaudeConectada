@@ -12,6 +12,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 - [API HTTP de cadastro e consulta de pacientes — Issue #60](api/patient-http-api-v1.md)
 - [API HTTP de dispositivos, dashboard e indicadores — Issues #61, #63 e #64](api/incremento-4-devices-dashboard-indicators-v1.md)
 - [API HTTP de consulta de regras determinísticas](api/alert-rules-http-api-v1.md)
+- [API HTTP de consulta da trilha de auditoria](api/audit-events-http-api-v1.md)
 - [Modelo de dados MariaDB aprovado — Incremento 2 / Issue #28](database/modelo-dados-mariadb-v1-proposta.md)
 - [Execução de migrations, versionamento e rollback](../backend/database/migrations/README.md)
 - [Registro de decisões técnicas](decisions/README.md)

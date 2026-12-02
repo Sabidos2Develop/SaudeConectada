@@ -10,7 +10,7 @@ use SaudeConectada\Backend\Database\PdoConnectionFactory;
 use SaudeConectada\Backend\Http\Request;
 use SaudeConectada\Backend\Patients\Security\PatientAccessContextInterface;
 
-final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, PatientAccessContextInterface, DeviceManagementAccessContextInterface, ReportingAccessContextInterface
+final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, PatientAccessContextInterface, DeviceManagementAccessContextInterface, ReportingAccessContextInterface, AuditAccessContextInterface
 {
     private ?array $principal = null;
     private ?PDO $connection = null;
@@ -137,6 +137,13 @@ final class PdoAuthenticatedUserContext implements AlertAccessContextInterface, 
 
     public function canManageDevices(): bool
     {
+        return $this->principal !== null && $this->principal['role'] === 'administrator';
+    }
+
+    public function canReadAuditTrail(): bool
+    {
+        // Governança: a trilha de segurança não contém medições nem alertas,
+        // e fica restrita ao papel que administra usuários e dispositivos.
         return $this->principal !== null && $this->principal['role'] === 'administrator';
     }
 

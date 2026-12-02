@@ -8,6 +8,7 @@ import { PatientDetailPage } from './pages/PatientDetailPage'
 import { PatientRecordPage } from './pages/PatientRecordPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { AlertRulesPage } from './pages/AlertRulesPage'
+import { AuditPage } from './pages/AuditPage'
 import { IndicatorsPage } from './pages/IndicatorsPage'
 import { PendingPage } from './pages/PendingPage'
 import { LoginPage } from './pages/auth/LoginPage'
@@ -59,18 +60,7 @@ export function App() {
             }
           />
           <Route path="/regras" element={<AlertRulesPage />} />
-          <Route
-            path="/auditoria"
-            element={
-              <PendingPage
-                title="Auditoria e governança"
-                description="Histórico de ações administrativas e de revisão."
-                status="api"
-                reason="As revisões de alertas e as alterações de dispositivos são gravadas pelo Backend, mas ainda não existe neste escopo uma API de consulta geral da trilha de auditoria."
-                planned={['Consultar eventos auditáveis por período', 'Filtrar por ator e recurso', 'Exportar evidências operacionais conforme escopo aprovado']}
-              />
-            }
-          />
+          <Route path="/auditoria" element={<AuditPage />} />
         </Route>
       </Route>
 

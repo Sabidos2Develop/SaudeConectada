@@ -26,6 +26,7 @@ use SaudeConectada\Backend\Security\AnonymousReportingAccessContext;
 use SaudeConectada\Backend\Alerts\Rules\AlertRuleLoader;
 use SaudeConectada\Backend\Alerts\Security\AlertAccessContextInterface;
 use SaudeConectada\Backend\Alerts\Security\AnonymousAlertAccessContext;
+use SaudeConectada\Backend\Controllers\AuditEventListController;
 use SaudeConectada\Backend\Controllers\AuthController;
 use SaudeConectada\Backend\Controllers\HealthController;
 use SaudeConectada\Backend\Controllers\AlertListController;
@@ -45,12 +46,16 @@ use SaudeConectada\Backend\Http\Response;
 use SaudeConectada\Backend\Http\Router;
 use SaudeConectada\Backend\Patients\Security\AnonymousPatientAccessContext;
 use SaudeConectada\Backend\Patients\Security\PatientAccessContextInterface;
+use SaudeConectada\Backend\Persistence\Audit\AuditRepositoryInterface;
+use SaudeConectada\Backend\Persistence\Audit\PdoAuditRepository;
 use SaudeConectada\Backend\Persistence\Telemetry\PdoTelemetryRepository;
 use SaudeConectada\Backend\Persistence\Alerts\AlertRepositoryInterface;
 use SaudeConectada\Backend\Persistence\Alerts\PdoAlertRepository;
 use SaudeConectada\Backend\Persistence\Patients\PatientRepositoryInterface;
 use SaudeConectada\Backend\Persistence\Patients\PdoPatientRepository;
 use SaudeConectada\Backend\Persistence\Telemetry\TelemetryRepositoryInterface;
+use SaudeConectada\Backend\Security\AnonymousAuditAccessContext;
+use SaudeConectada\Backend\Security\AuditAccessContextInterface;
 use SaudeConectada\Backend\Security\DeviceCredentialAuthenticatorInterface;
 use SaudeConectada\Backend\Security\PdoAuthenticatedUserContext;
 use SaudeConectada\Backend\Security\PdoDeviceCredentialAuthenticator;
@@ -85,7 +90,9 @@ final class Application
         ?Closure $deviceRepositoryFactory = null,
         ?Closure $dashboardRepositoryFactory = null,
         ?Closure $indicatorsRepositoryFactory = null,
-        ?Closure $alertRuleLoaderFactory = null
+        ?Closure $alertRuleLoaderFactory = null,
+        ?AuditAccessContextInterface $auditAccessContext = null,
+        ?Closure $auditRepositoryFactory = null
     ) {
         $this->router = new Router();
         $this->corsPolicy = $corsPolicy ?? CorsPolicy::fromEnvironment();
@@ -169,6 +176,13 @@ final class Application
 
         $this->router->add('GET', '/api/v1/dashboard/summary', new DashboardSummaryController($dashboardFactory, $reportingAccess));
         $this->router->add('GET', '/api/v1/indicators', new IndicatorsController($indicatorsFactory, $reportingAccess));
+
+        $auditAccess = $auditAccessContext
+            ?? $this->userContext
+            ?? new AnonymousAuditAccessContext();
+        $auditFactory = $auditRepositoryFactory ?? static fn (): AuditRepositoryInterface =>
+            new PdoAuditRepository(static fn (): PDO => PdoConnectionFactory::fromEnvironment());
+        $this->router->add('GET', '/api/v1/audit-events', new AuditEventListController($auditFactory, $auditAccess));
     }
 
     private function isProduction(): bool

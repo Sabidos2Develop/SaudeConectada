@@ -183,6 +183,18 @@ export type AlertRuleCatalog = {
   contract: { name: string; schema_version: string }
 }
 
+export type AuditEvent = {
+  event_id: string
+  actor_type: 'user' | 'device' | 'system' | 'anonymous'
+  actor_id: string | null
+  action: string
+  target_type: string
+  target_id: string | null
+  outcome: 'success' | 'denied' | 'failure'
+  metadata: Record<string, unknown> | null
+  created_at: string
+}
+
 function query(values: Record<string, string | number | boolean | null | undefined>): string {
   const params = new URLSearchParams()
   Object.entries(values).forEach(([key, value]) => {
@@ -298,6 +310,22 @@ export function listAlerts(filters: {
 
 export function listAlertRules() {
   return apiFetch<AlertRuleCatalog>('/api/v1/alert-rules')
+}
+
+export function listAuditEvents(filters: {
+  from: string
+  to: string
+  actor_type?: AuditEvent['actor_type'] | ''
+  actor_id?: string
+  action?: string
+  target_id?: string
+  outcome?: AuditEvent['outcome'] | ''
+  page?: number
+  per_page?: number
+}) {
+  return apiFetch<Page<AuditEvent> & { period: { from_utc: string; to_utc: string; interval: '[from, to)' } }>(
+    '/api/v1/audit-events' + query(filters),
+  )
 }
 
 export function getAlertDetail(alertId: string) {

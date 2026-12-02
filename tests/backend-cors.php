@@ -331,4 +331,21 @@ expectCors(
 );
 $tests++;
 
+// Read-only routes consumed by the web application must be reachable from the browser:
+// without the CORS header the browser reports a network error even for a 200/401 response.
+foreach (['/api/v1/alert-rules', '/api/v1/audit-events'] as $browserRoute) {
+    $browserGet = $application->handle(new Request('GET', $browserRoute, '', ['Origin' => $allowedOrigin]));
+    expectCors(
+        $browserGet->header('Access-Control-Allow-Origin') === $allowedOrigin,
+        'Resposta de ' . $browserRoute . ' deve autorizar a origem do Front-end.'
+    );
+    $browserPreflight = $application->handle(new Request('OPTIONS', $browserRoute, '', [
+        'Origin' => $allowedOrigin,
+        'Access-Control-Request-Method' => 'GET',
+    ]));
+    expectCors($browserPreflight->statusCode() === 204, 'Preflight GET de ' . $browserRoute . ' deve retornar HTTP 204.');
+    expectCors($browserPreflight->header('Access-Control-Allow-Methods') === 'GET', $browserRoute . ' deve liberar somente GET.');
+    $tests++;
+}
+
 echo 'OK: ' . $tests . " cenários de CORS e preflight.\n";

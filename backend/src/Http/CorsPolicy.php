@@ -31,6 +31,8 @@ final class CorsPolicy
         '/api/v1/devices/assignments/end' => ['POST'],
         '/api/v1/dashboard/summary' => ['GET'],
         '/api/v1/indicators' => ['GET'],
+        '/api/v1/alert-rules' => ['GET'],
+        '/api/v1/audit-events' => ['GET'],
     ];
 
     /** @var list<string> */
