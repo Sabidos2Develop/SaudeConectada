@@ -42,6 +42,8 @@ Gere segredos diferentes por ambiente, não os versione e planeje rotação.
 
 Rate limiting é fail-closed. Se o banco, migration ou segredo HMAC estiver indisponível, a operação não prossegue.
 
+**Exceção restrita ao ambiente local.** `SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS` (inteiro de 5 a 200) eleva o limite de login por identificador e, na proporção de 6 vezes, o limite por IP. Serve para alternar entre contas de teste em demonstrações locais, pelo menu de usuário da aplicação web. A API só considera a variável quando `SAUDE_CONECTADA_APP_ENV` é `development` ou `test`; em qualquer outro ambiente, ou com valor fora da faixa, ela é ignorada, o padrão de 5 e 30 permanece e o fato é registrado no log. A janela e o bloqueio de 15 minutos não mudam. Não defina essa variável em uma implantação externa: ela não deve constar em nenhum arquivo de configuração de produção.
+
 O dispositivo precisa manter a chave idempotente junto ao evento em sua fila persistente. Em timeout, desconexão, HTTP 429 ou 5xx, reenvie o mesmo payload e a mesma chave; não gere chave nova para uma tentativa cujo resultado seja incerto. O simulador HTML mantém uma entrega pendente apenas em memória para demonstração.
 
 ## Nginx + PHP-FPM — referência para implantação futura

@@ -62,15 +62,20 @@ describe('login e logout', () => {
   it('entra, abre a rota privada e sai', async () => {
     const user = userEvent.setup()
     const signOut = vi.fn(async () => {})
+    // O painel consulta a API ao abrir. A resposta fica pendente para o teste não depender de rede:
+    // um 401 de uma API real encerraria a sessão antes do clique em "Sair".
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
     renderApp(fakeAdapter({ signOut }))
 
     await fillLogin(user)
     expect(await screen.findByText('Acompanhamento preventivo')).toBeInTheDocument()
-    expect(screen.getByText('Profissional Sintético')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Menu do usuário' })).toHaveAttribute('title', 'Profissional Sintético')
 
+    await user.click(screen.getByRole('button', { name: 'Menu do usuário' }))
     await user.click(screen.getByRole('button', { name: 'Sair' }))
     expect(await screen.findByRole('heading', { name: 'Bem-vindo(a)' })).toBeInTheDocument()
     expect(signOut).toHaveBeenCalledOnce()
+    fetchMock.mockRestore()
   })
 
   it('restaura uma sessão vigente sem pedir login', async () => {
@@ -139,8 +144,12 @@ describe('login e logout', () => {
 
 describe('sessão expirada', () => {
   it('um 401 da API encerra a sessão e pede nova autenticação', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'detalhe interno' } }), { status: 401, headers: { 'Content-Type': 'application/json' } }),
+    // Só a chamada feita pelo teste recebe 401. As consultas do painel ficam pendentes; se também
+    // recebessem 401, a sessão poderia expirar antes de o painel aparecer.
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) =>
+      new URL(String(input)).pathname === '/api/v1/alerts'
+        ? Promise.resolve(new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'detalhe interno' } }), { status: 401, headers: { 'Content-Type': 'application/json' } }))
+        : new Promise<Response>(() => {}),
     )
     renderApp(fakeAdapter({ restoreSession: async () => session }))
     await screen.findByText('Acompanhamento preventivo')

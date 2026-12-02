@@ -12,7 +12,7 @@ import { AuthError, type AuthAdapter, type Session, type UserRole } from './type
 
 type AuthPayload = {
   data?: {
-    user?: { user_id?: unknown; display_name?: unknown; role?: unknown }
+    user?: { user_id?: unknown; display_name?: unknown; role?: unknown; login_identifier?: unknown }
     csrf_token?: unknown
   }
 }
@@ -45,7 +45,12 @@ export function createOfficialAdapter(): AuthAdapter {
     const role = ROLES.find((candidate) => candidate === user.role)
     csrfToken = csrf
     return {
-      user: { id: user.user_id, displayName: user.display_name, role },
+      user: {
+        id: user.user_id,
+        displayName: user.display_name,
+        role,
+        ...(typeof user.login_identifier === 'string' ? { login: user.login_identifier } : {}),
+      },
       permissions: role ? ROLE_PERMISSIONS[role] : [],
     }
   }

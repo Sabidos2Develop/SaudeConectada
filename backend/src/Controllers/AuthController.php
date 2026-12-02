@@ -54,10 +54,11 @@ final class AuthController
             // Always consume both independent buckets before deciding whether
             // the attempt is allowed. A blocked identifier must not bypass
             // accounting for the direct peer IP.
+            [$identifierLimit, $ipLimit] = $this->loginAttemptLimits();
             $identifierAllowed = $this->rateLimiter->consume(
                 'auth.login_identifier',
                 strtolower($loginIdentifier),
-                5,
+                $identifierLimit,
                 900,
                 900
             );
@@ -68,7 +69,7 @@ final class AuthController
                 $ipAllowed = $this->rateLimiter->consume(
                     'auth.login_ip',
                     $remoteAddress,
-                    30,
+                    $ipLimit,
                     900,
                     900
                 );
@@ -168,6 +169,39 @@ final class AuthController
         $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
 
         return $mediaType === 'application/json';
+    }
+
+    /**
+     * Limites de tentativas de login por janela de 15 minutos: [por identificador, por IP].
+     *
+     * O padrão é 5 e 30. Somente em development/test, SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS
+     * (inteiro de 5 a 200) eleva o limite por identificador e, na mesma proporção, o limite
+     * por IP, para permitir alternar entre contas de teste em demonstrações locais. Fora
+     * desses ambientes, ou com valor inválido, a variável é ignorada e o padrão permanece.
+     *
+     * @return array{0:int,1:int}
+     */
+    private function loginAttemptLimits(): array
+    {
+        $default = [5, 30];
+        $configured = getenv('SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS');
+        if ($configured === false || trim((string) $configured) === '') {
+            return $default;
+        }
+
+        $environment = strtolower(trim((string) (getenv('SAUDE_CONECTADA_APP_ENV') ?: '')));
+        if (!in_array($environment, ['development', 'test'], true)) {
+            error_log('[Saude Conectada API] SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS ignorada fora de development/test.');
+            return $default;
+        }
+
+        $attempts = filter_var(trim((string) $configured), FILTER_VALIDATE_INT);
+        if (!is_int($attempts) || $attempts < 5 || $attempts > 200) {
+            error_log('[Saude Conectada API] SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS inválida; usando o limite padrão.');
+            return $default;
+        }
+
+        return [$attempts, max(30, $attempts * 6)];
     }
 
     private function error(int $status, string $code, string $message): Response

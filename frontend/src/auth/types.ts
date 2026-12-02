@@ -10,7 +10,8 @@
 export type UserRole = 'administrator' | 'health_professional' | 'viewer'
 
 export type Session = {
-  user: { id: string; displayName: string; role?: UserRole }
+  /** `login` é o identificador de acesso devolvido pelo servidor; serve só para exibição. */
+  user: { id: string; displayName: string; role?: UserRole; login?: string }
   /**
    * Permissões usadas só para ocultar ações na interface, derivadas do papel.
    * A API autoriza toda operação, inclusive por paciente.

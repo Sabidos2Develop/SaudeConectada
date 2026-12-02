@@ -130,6 +130,8 @@ Inicie a aplicação com `npm run dev` em `frontend/` e abra `http://127.0.0.1:5
 | 10. Sem permissão | administrador e profissional | `/triagem` e `/auditoria` | Administrador não lê alertas nem telemetria; profissional vê o aviso de restrição em `/auditoria`. |
 | — Regras | qualquer | `/regras` | As seis regras `DEMO_*` em execução. |
 
+**Troca rápida de perfil.** Para não digitar login e senha a cada mudança de usuário durante a apresentação, configure as contas de teste no menu de usuário do cabeçalho, como descrito em [frontend/README.md](../../frontend/README.md#menu-de-usuário-e-troca-rápida-de-perfil): `VITE_DEMO_ACCOUNTS` em `frontend/.env.local` e `SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS=60` na API. Para demonstrar o papel de visualizador, provisione também um usuário `viewer` com concessão somente de leitura (`can_read=1`, `can_review_alerts=0`) aos dois pacientes. A facilidade só existe em `npm run dev` e só deve usar contas de teste.
+
 Passo 11 (persistência): reinicie os serviços **sem remover o volume**, aguarde o MariaDB ficar `healthy`, entre de novo e confira que os números não mudaram.
 
 ~~~bash

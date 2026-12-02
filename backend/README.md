@@ -214,6 +214,7 @@ As migrations 0004 e 0005 cobrem usuários, sessões, concessões, dispositivos,
 - Sessões stateful com cookie HttpOnly, CSRF, expiração idle de 30 minutos e absoluta de 12 horas.
 - Contas são provisionadas por CLI; não há cadastro público.
 - Os papéis administrator, health_professional e viewer têm permissões distintas; acesso clínico depende de concessão explícita por paciente.
+- O login é limitado a 5 tentativas por identificador e 30 por IP a cada 15 minutos. Somente em `development`/`test`, `SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS` (5 a 200) eleva esses limites para demonstrações locais com troca de perfil; consulte o [guia de hardening](../docs/deployment/security-hardening.md).
 - Histórico, listagem/detalhe/evidências de alertas e revisão humana aplicam escopo server-side.
 
 ### SmartBands e ingestão

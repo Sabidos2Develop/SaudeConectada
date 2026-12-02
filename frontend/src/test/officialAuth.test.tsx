@@ -74,7 +74,7 @@ describe('adaptador oficial: login', () => {
     mockServer({ 'POST /api/v1/auth/login': authOk })
     const session = await createOfficialAdapter().signIn({ email: 'profissional@example.org', password: SYNTHETIC_PASSWORD })
 
-    expect(session.user).toEqual({ id: 'user-123', displayName: 'Profissional Sintético', role: 'health_professional' })
+    expect(session.user).toEqual({ id: 'user-123', displayName: 'Profissional Sintético', role: 'health_professional', login: 'profissional@example.org' })
     expect(session.permissions).toContain('alerts.review')
     expect(session.permissions).toContain('devices.read')
     expect(session.permissions).toContain('indicators.read')
@@ -201,6 +201,7 @@ describe('adaptador oficial: logout', () => {
     renderApp()
     await screen.findByText('Acompanhamento preventivo')
 
+    await actor.click(screen.getByRole('button', { name: 'Menu do usuário' }))
     await actor.click(screen.getByRole('button', { name: 'Sair' }))
 
     expect(await screen.findByRole('heading', { name: 'Bem-vindo(a)' })).toBeInTheDocument()
@@ -230,6 +231,7 @@ describe('adaptador oficial: logout', () => {
     renderApp()
     await screen.findByText('Acompanhamento preventivo')
 
+    await actor.click(screen.getByRole('button', { name: 'Menu do usuário' }))
     await actor.click(screen.getByRole('button', { name: 'Sair' }))
     expect(await screen.findByRole('heading', { name: 'Bem-vindo(a)' })).toBeInTheDocument()
   })

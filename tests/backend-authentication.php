@@ -39,6 +39,9 @@ function authExpect(bool $condition, string $message): void
     }
 }
 
+// The suite asserts the default login limits; a developer's local override must not leak in.
+putenv('SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS');
+
 $rateLimiter = new AuthenticationTestRateLimiter();
 $app = new Application(rateLimiter: $rateLimiter);
 $tests = 0;
@@ -200,6 +203,38 @@ $tests++;
 
 $tooLarge = $app->handle(new Request('POST', '/api/v1/auth/login', str_repeat('x', 1048577), ['Content-Type' => 'application/json']));
 authExpect($tooLarge->statusCode() === 413, 'Corpo maior que 1 MiB deve retornar HTTP 413 antes do processamento.');
+$tests++;
+
+// The development-only login limit override must never apply outside development/test.
+$loginLimits = static function (?string $environment, ?string $override): array {
+    $previous = [getenv('SAUDE_CONECTADA_APP_ENV'), getenv('SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS')];
+    putenv($environment === null ? 'SAUDE_CONECTADA_APP_ENV' : 'SAUDE_CONECTADA_APP_ENV=' . $environment);
+    putenv($override === null ? 'SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS' : 'SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS=' . $override);
+    try {
+        $limiter = new AuthenticationTestRateLimiter(); // allowed=false: the request stops at the limiter.
+        // Explicit CORS policy and secure transport keep the production case focused on the limiter.
+        (new Application(new \SaudeConectada\Backend\Http\CorsPolicy([]), rateLimiter: $limiter))->handle(new Request(
+            'POST',
+            '/api/v1/auth/login',
+            json_encode(['login_identifier' => 'limits@example.org', 'password' => 'irrelevant'], JSON_THROW_ON_ERROR),
+            ['Content-Type' => 'application/json'],
+            secureTransport: true,
+            remoteAddress: '127.0.0.1'
+        ));
+        return array_map(static fn (array $call): int => $call[2], $limiter->calls);
+    } finally {
+        putenv($previous[0] === false ? 'SAUDE_CONECTADA_APP_ENV' : 'SAUDE_CONECTADA_APP_ENV=' . $previous[0]);
+        putenv($previous[1] === false ? 'SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS' : 'SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS=' . $previous[1]);
+    }
+};
+authExpect($loginLimits('development', null) === [5, 30], 'Sem override, o limite de login deve ser 5 por identificador e 30 por IP.');
+authExpect($loginLimits('development', '60') === [60, 360], 'Em development, o override deve elevar os dois limites na mesma proporção.');
+authExpect($loginLimits('test', '5') === [5, 30], 'O limite por IP nunca fica abaixo de 30.');
+authExpect($loginLimits('production', '60') === [5, 30], 'Em production, o override deve ser ignorado.');
+authExpect($loginLimits(null, '60') === [5, 30], 'Sem ambiente definido, o override deve ser ignorado.');
+foreach (['4', '201', '0', '-1', 'abc', '60.5', '1e2'] as $invalidOverride) {
+    authExpect($loginLimits('development', $invalidOverride) === [5, 30], 'Override inválido deve manter o padrão: ' . $invalidOverride . '.');
+}
 $tests++;
 
 echo 'OK: ' . $tests . " grupos de cenários de autenticação, cookie, CSRF, CORS, HTTPS e limites HTTP.\n";
