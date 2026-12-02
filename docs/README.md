@@ -17,6 +17,7 @@ Esta pasta concentra a documentação técnica e operacional do projeto.
 - [Execução de migrations, versionamento e rollback](../backend/database/migrations/README.md)
 - [Registro de decisões técnicas](decisions/README.md)
 - [Roteiro de demonstração ponta a ponta do Incremento 3 — Issue #52](runbooks/incremento-3-e2e.md)
+- [Roteiro de demonstração ponta a ponta do Incremento 4 — Issues #73 e #74](runbooks/incremento-4-e2e.md)
 - [Passagem técnica para o Incremento 4](increments/incremento-4-handoff.md)
 
 ## Estado dos incrementos

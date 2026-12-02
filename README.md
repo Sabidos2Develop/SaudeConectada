@@ -41,6 +41,7 @@ Um único simulador reúne medições dos diferentes sensores e envia cada medi�
 - [Simulador SmartBand](iot/simulator/simulador-smartband.html)
 - [Instruções de execução](iot/simulator/README.md)
 - [Roteiro de demonstração ponta a ponta do Incremento 3](docs/runbooks/incremento-3-e2e.md)
+- [Roteiro de demonstração ponta a ponta do Incremento 4](docs/runbooks/incremento-4-e2e.md)
 
 ## Incrementos
 
