@@ -1,8 +1,8 @@
-import { LogOut } from 'lucide-react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../auth/AuthProvider'
 import { BrandLogo } from '../components/BrandLogo'
-import { HeaderNav, separatorLine, tabBase, tabIdle } from './HeaderNav'
+import { HeaderNav, separatorLine } from './HeaderNav'
+import { UserMenu } from './UserMenu'
 import { isCurrentSection, matchesPath, sections } from './navigation'
 
 /** Páginas da seção atual, quando ela tem mais de uma (por exemplo, Pacientes e SmartBands). */
@@ -36,8 +36,8 @@ function SectionPages() {
 
 /** Moldura das páginas privadas: cabeçalho com a marca e a navegação, conteúdo e aviso de privacidade. */
 export function AppShell() {
-  const { state, signOut } = useAuth()
-  const userName = state.status === 'authenticated' ? state.session.user.displayName : ''
+  const { state } = useAuth()
+  const userId = state.status === 'authenticated' ? state.session.user.id : ''
 
   return (
     <div className="min-h-screen bg-sc-canvas text-sc-primary">
@@ -54,15 +54,13 @@ export function AppShell() {
             {/* Área de sessão, separada da navegação por uma linha sempre visível. */}
             <div className="flex shrink-0 items-center gap-1.5">
               <span aria-hidden="true" className={separatorLine} />
-              <span className="hidden pl-1.5 text-sm text-sc-secondary min-[1700px]:inline">{userName}</span>
-              <button type="button" onClick={() => void signOut()} aria-label="Sair" title="Sair" className={`${tabBase} ${tabIdle} w-8 justify-center px-0`}>
-                <LogOut size={14} strokeWidth={2} aria-hidden="true" />
-              </button>
+              <UserMenu />
             </div>
           </header>
         </div>
 
-        <main className="flex flex-col gap-5">
+        {/* A chave remonta as páginas quando o usuário muda, para não exibir dados carregados pela sessão anterior. */}
+        <main key={userId} className="flex flex-col gap-5">
           <SectionPages />
           <Outlet />
         </main>

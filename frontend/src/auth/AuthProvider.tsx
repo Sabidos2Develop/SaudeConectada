@@ -13,6 +13,11 @@ type AuthContextValue = {
   supportsPasswordReset: boolean
   signIn(credentials: SignInCredentials): Promise<void>
   signOut(): Promise<void>
+  /**
+   * Encerra a sessão atual e entra com outra conta, sem passar pela tela de login.
+   * Se o novo login falhar, a aplicação fica sem sessão e o erro é repassado.
+   */
+  switchAccount(credentials: SignInCredentials): Promise<void>
   requestPasswordReset(email: string): Promise<void>
   resetPassword(resetToken: string, newPassword: string): Promise<void>
   /** Apenas para decidir o que exibir. Não é controle de segurança. */
@@ -66,6 +71,24 @@ export function AuthProvider({ adapter, children }: { adapter: AuthAdapter; chil
     }
   }, [adapter])
 
+  const switchAccount = useCallback(
+    async (credentials: SignInCredentials) => {
+      try {
+        await adapter.signOut()
+      } catch {
+        // O novo login substitui a sessão mesmo que o encerramento da anterior não responda.
+      }
+      try {
+        const session = await adapter.signIn(credentials)
+        setState({ status: 'authenticated', session })
+      } catch (cause) {
+        setState({ status: 'anonymous' })
+        throw cause
+      }
+    },
+    [adapter],
+  )
+
   const value = useMemo<AuthContextValue>(
     () => ({
       state,
@@ -73,11 +96,12 @@ export function AuthProvider({ adapter, children }: { adapter: AuthAdapter; chil
       supportsPasswordReset: adapter.supportsPasswordReset,
       signIn,
       signOut,
+      switchAccount,
       requestPasswordReset: (email) => adapter.requestPasswordReset(email),
       resetPassword: (resetToken, newPassword) => adapter.resetPassword(resetToken, newPassword),
       can: (permission) => state.status === 'authenticated' && state.session.permissions.includes(permission),
     }),
-    [state, adapter, signIn, signOut],
+    [state, adapter, signIn, signOut, switchAccount],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

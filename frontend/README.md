@@ -33,6 +33,31 @@ npm run dev
 
 Abra `http://127.0.0.1:5173`. Use o mesmo hostname nos dois lados (`127.0.0.1` ou `localhost`); misturá-los interfere no cookie de sessão.
 
+## Menu de usuário e troca rápida de perfil
+
+O ícone de usuário no cabeçalho abre um menu com o nome, o papel e o login da sessão atual, e a opção **Sair**.
+
+Para apresentações locais, o mesmo menu pode listar contas de teste e trocar de perfil com um clique. A troca é um logout seguido de um login real na API; a página aberta é mantida e recarrega os dados com as permissões do novo perfil.
+
+Como ligar:
+
+1. Crie `frontend/.env.local` (já ignorado pelo git) com as contas de teste, em uma linha:
+
+   ~~~
+   VITE_DEMO_ACCOUNTS=[{"label":"Administrador","email":"admin@example.org","password":"<senha de teste>"},{"label":"Profissional de saúde","email":"medico@example.org","password":"<senha de teste>"},{"label":"Visualizador","email":"visualizador@example.org","password":"<senha de teste>"}]
+   ~~~
+
+2. No Backend, defina `SAUDE_CONECTADA_DEV_LOGIN_ATTEMPTS=60` e reinicie a API. Sem isso, o limite padrão de 5 logins por conta a cada 15 minutos bloqueia a conta na sexta troca. A variável só tem efeito com `SAUDE_CONECTADA_APP_ENV=development` ou `test`.
+3. Reinicie `npm run dev`. O Vite só lê `.env.local` ao iniciar.
+
+Limites desta facilidade:
+
+- Existe somente em `npm run dev` e com a autenticação oficial. No build de produção a lista de contas é sempre vazia e o valor de `VITE_DEMO_ACCOUNTS` não entra no pacote; o menu mostra apenas a sessão e **Sair**.
+- Use somente usuários de teste com dados sintéticos. As senhas ficam em texto no `.env.local` e no JavaScript servido pelo servidor de desenvolvimento, em loopback. Nunca coloque ali a senha de uma conta real e nunca versione o arquivo.
+- As senhas não aparecem na tela. O menu mostra o rótulo e o login de cada conta.
+- Se o login do novo perfil falhar, a sessão anterior já foi encerrada e a aplicação volta à tela de entrada.
+- Cada conta precisa existir no Backend (`backend/bin/provision-user.php`) e ter as concessões por paciente que se queira demonstrar.
+
 ## Módulos integrados
 
 | Rota | Tela | Dados/ações |
